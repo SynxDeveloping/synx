@@ -26,6 +26,10 @@ if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_ANON_KEY:-}" ]; then
   printf '{\n  "SYNX_ENV": "%s",\n  "SYNX_VERSION": "%s",\n  "SUPABASE_URL": "%s",\n  "SUPABASE_ANON_KEY": "%s"\n}\n' \
     "${SYNX_ENV:-prod}" "$VERSION" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > env/prod.json
   echo "Konfiguracja serwera: $SUPABASE_URL"
+elif [ -f env/public.json ]; then
+  # Publiczna konfiguracja zapisana w repozytorium (adres + klucz publishable — bezpieczne)
+  "$PY" -c "import json,sys; d=json.load(open('env/public.json')); d['SYNX_VERSION']=sys.argv[1]; json.dump(d, open('env/prod.json','w'), indent=2)" "$VERSION"
+  echo "Konfiguracja serwera: env/public.json"
 else
   sed "s/\"SYNX_ENV\": \"dev\"/\"SYNX_ENV\": \"dev\", \"SYNX_VERSION\": \"$VERSION\"/" env/example.json > env/prod.json
   echo "::warning::Brak sekretów SUPABASE_URL / SUPABASE_ANON_KEY — aplikacja pokaże ekran 'brak połączenia z bazą'."

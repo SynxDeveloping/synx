@@ -1,6 +1,7 @@
 # Sekrety — nigdy do repozytorium
 app/env/*.json
 !app/env/example.json
+!app/env/public.json
 *.jks
 *.keystore
 key.properties
