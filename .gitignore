@@ -1,0 +1,22 @@
+# Sekrety — nigdy do repozytorium
+app/env/*.json
+!app/env/example.json
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision
+.env
+supabase/.env
+
+# Flutter / Dart
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/pubspec.lock.bak
+
+# Pliki budowania
+dist/
+*.tmp
+.DS_Store

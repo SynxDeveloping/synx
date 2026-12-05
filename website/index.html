@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNX — pobierz aplikację</title>
+<meta name="description" content="SYNX — system zarządzania firmą. Pobierz na Androida, iPhone'a i Windows.">
+<link rel="icon" href="icon_1024.png">
+<style>
+  :root { --bg:#0B0B0B; --card:#171717; --panel:#222; --gold:#C6A45C; --gold2:#E5C982; --text:#F5F2EA; --muted:#929292; --line:#2A2A2A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; line-height:1.55; }
+  a { color: var(--gold); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { display:flex; align-items:center; justify-content:space-between; }
+  header img { height: 36px; }
+  .ver { color: var(--muted); font-size: 14px; }
+  .hero { padding: 72px 0 40px; }
+  .hero h1 { font-size: clamp(34px, 5vw, 56px); line-height:1.08; margin: 0 0 16px; letter-spacing:-0.02em; }
+  .hero h1 span { color: var(--gold); }
+  .hero p { color: var(--muted); font-size: 18px; max-width: 620px; margin: 0; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:24px; display:flex; flex-direction:column; gap:12px; transition: border-color .2s, transform .2s; }
+  .card:hover { border-color: rgba(198,164,92,.5); transform: translateY(-2px); }
+  .card.recommended { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(198,164,92,.25); }
+  .card h3 { margin:0; font-size:20px; }
+  .card p { margin:0; color: var(--muted); font-size: 14px; flex: 1; }
+  .icon { width:44px; height:44px; border-radius:12px; background: rgba(198,164,92,.12); display:grid; place-items:center; color:var(--gold); font-size:22px; }
+  .btn { display:inline-flex; justify-content:center; align-items:center; gap:8px; padding: 13px 18px; border-radius: 10px; background: var(--gold); color: #0B0B0B; font-weight: 600; text-decoration:none; }
+  .btn.secondary { background: transparent; color: var(--text); border:1px solid var(--line); }
+  .btn.disabled { pointer-events:none; opacity:.45; }
+  .tag { font-size:12px; color: var(--gold); text-transform: uppercase; letter-spacing:.08em; }
+  section.steps { margin-top: 56px; display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap: 16px; }
+  .steps .card { padding: 24px 24px 8px; }
+  ol { padding-left: 20px; color: var(--muted); font-size: 14px; }
+  ol li { margin-bottom: 8px; }
+  .note { margin-top: 40px; padding: 18px 20px; border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 14px; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 13px; display:flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo_horizontal.svg" alt="SYNX">
+    <span class="ver">Wersja __VERSION__</span>
+  </header>
+
+  <div class="hero">
+    <h1>Twoja firma.<br><span>Jeden system.</span></h1>
+    <p>Zadania, kalendarz, projekty i notatki zsynchronizowane między telefonem a komputerem. Działa także bez internetu.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="card-android">
+      <div class="icon">▲</div>
+      <div class="tag">Android</div>
+      <h3>Telefon z Androidem</h3>
+      <p>Plik instalacyjny APK. Przy pierwszej instalacji telefon zapyta o zgodę na instalację z tego źródła.</p>
+      <a class="btn" href="https://github.com/__REPO__/releases/latest/download/SYNX.apk">Pobierz APK</a>
+      <a class="btn secondary disabled" id="play-link" href="#">Google Play — wkrótce</a>
+    </div>
+    <div class="card" id="card-ios">
+      <div class="icon">●</div>
+      <div class="tag">iPhone</div>
+      <h3>iPhone i iPad</h3>
+      <p>Apple pozwala instalować aplikacje tylko przez TestFlight lub App Store. Zainstaluj TestFlight i otwórz zaproszenie.</p>
+      <a class="btn disabled" id="testflight-link" href="#">TestFlight — wkrótce</a>
+    </div>
+    <div class="card" id="card-windows">
+      <div class="icon">⊞</div>
+      <div class="tag">Windows</div>
+      <h3>Komputer z Windows 10/11</h3>
+      <p>Instalator tworzy skrót na pulpicie i w menu Start. Aplikacja działa bez przeglądarki.</p>
+      <a class="btn" href="https://github.com/__REPO__/releases/latest/download/SYNX-Setup.exe">Pobierz instalator</a>
+    </div>
+  </div>
+
+  <section class="steps">
+    <div class="card">
+      <h3>Instalacja na Androidzie</h3>
+      <ol>
+        <li>Pobierz plik <b>SYNX.apk</b> na telefonie.</li>
+        <li>Otwórz go z powiadomienia lub folderu „Pobrane”.</li>
+        <li>Jeśli telefon zapyta, zezwól przeglądarce na instalację aplikacji.</li>
+        <li>Stuknij „Zainstaluj”, a potem otwórz SYNX i zaloguj się.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Instalacja na iPhonie</h3>
+      <ol>
+        <li>Zainstaluj aplikację <b>TestFlight</b> z App Store.</li>
+        <li>Otwórz link z zaproszeniem do SYNX.</li>
+        <li>Stuknij „Akceptuj”, potem „Zainstaluj”.</li>
+        <li>Aktualizacje pojawią się w TestFlight automatycznie.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Instalacja na Windows</h3>
+      <ol>
+        <li>Pobierz <b>SYNX-Setup.exe</b> i uruchom.</li>
+        <li>Jeśli pojawi się okno SmartScreen, kliknij „Więcej informacji” → „Uruchom mimo to” (dotyczy nowych wydawców).</li>
+        <li>Wybierz „Utwórz skrót na pulpicie” i zakończ instalację.</li>
+        <li>Nowe wersje: SYNX poinformuje o aktualizacji w Ustawieniach.</li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="note">
+    Bezpieczeństwo: pliki są budowane automatycznie z kodu źródłowego i publikowane przez HTTPS.
+    Sumy kontrolne SHA-256 znajdziesz w pliku
+    <a href="https://github.com/__REPO__/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>.
+    Systemy mogą pokazywać ostrzeżenia dla nowych wydawców — zależy to od certyfikatów i reputacji, nie od samej aplikacji.
+  </div>
+
+  <footer>
+    <span>© SYNX</span>
+    <a href="https://github.com/__REPO__/releases">Wszystkie wersje</a>
+  </footer>
+</div>
+<script>
+  // Linki TestFlight / Google Play — uzupełnij, gdy będą dostępne:
+  const TESTFLIGHT_URL = '';
+  const PLAY_URL = '';
+  if (TESTFLIGHT_URL) { const a = document.getElementById('testflight-link'); a.href = TESTFLIGHT_URL; a.textContent = 'Otwórz w TestFlight'; a.classList.remove('disabled'); }
+  if (PLAY_URL) { const a = document.getElementById('play-link'); a.href = PLAY_URL; a.textContent = 'Google Play'; a.classList.remove('disabled'); }
+  // Wyróżnij kartę systemu, na którym otwarto stronę
+  const ua = navigator.userAgent;
+  const id = /android/i.test(ua) ? 'card-android' : /iphone|ipad|ipod/i.test(ua) ? 'card-ios' : /windows/i.test(ua) ? 'card-windows' : null;
+  if (id) document.getElementById(id).classList.add('recommended');
+</script>
+</body>
+</html>

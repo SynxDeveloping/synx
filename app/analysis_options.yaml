@@ -1,0 +1,16 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Flutter 3.47+ oznacza package:flutter/material.dart jako przestarzały na rzecz
+    # package:material_ui. Zostajemy przy material.dart dla zgodności ze starszymi
+    # wersjami Fluttera; migracja jest mechaniczna i nie zmienia działania.
+    deprecated_member_use: ignore
+    deprecated_member_use_from_same_package: ignore
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    avoid_print: true
+    prefer_const_constructors: true
+    use_build_context_synchronously: true

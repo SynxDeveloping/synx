@@ -1,0 +1,46 @@
+# SYNX — budowanie wersji na iPhone i wysyłka do TestFlight (Codemagic, chmurowy Mac).
+# Wymaga: konta Apple Developer (99 USD/rok), klucza App Store Connect API dodanego
+# w Codemagic (Teams → Integrations → Developer Portal) pod nazwą "SYNX App Store Connect",
+# grupy zmiennych "synx" (SUPABASE_URL, SUPABASE_ANON_KEY) oraz APP_STORE_APPLE_ID
+# (numer aplikacji z App Store Connect → App Information → Apple ID).
+workflows:
+  ios-testflight:
+    name: SYNX iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: SYNX App Store Connect
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - synx
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: pl.synx.synx
+    triggering:
+      events: [tag]
+      tag_patterns:
+        - pattern: 'v*'
+    scripts:
+      - name: Przygotowanie projektu
+        script: |
+          cd app
+          bash tool/ci_prepare.sh
+      - name: Profile podpisywania
+        script: xcode-project use-profiles --project app/ios/Runner.xcodeproj
+      - name: Budowanie IPA
+        script: |
+          cd app
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          flutter build ipa --release \
+            --build-number=$((LATEST + 1)) \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define-from-file=env/prod.json
+    artifacts:
+      - app/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

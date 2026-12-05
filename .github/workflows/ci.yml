@@ -1,0 +1,216 @@
+# SYNX — automatyczne sprawdzanie i budowanie przy każdej zmianie.
+#  1. Baza danych: migracje + testy bezpieczeństwa (RLS) na czystym PostgreSQL
+#  2. Aplikacja: analiza kodu i testy
+#  3. Wersje: Android (APK + AAB), Windows (instalator), iOS (kontrola kompilacji)
+# Gotowe pliki są w zakładce Actions → wybrany przebieg → „Artifacts".
+name: SYNX CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+
+jobs:
+  database:
+    name: Baza danych i bezpieczeństwo
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash supabase/tests/run_tests.sh
+
+  app:
+    name: Analiza i testy aplikacji
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  android:
+    name: Android (APK i Google Play)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Przygotowanie projektu
+        run: bash tool/ci_prepare.sh
+      - name: Klucz podpisu (jeśli ustawiony w sekretach)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            echo "Podpis: klucz produkcyjny SYNX"
+          else
+            echo "::warning::Brak klucza ANDROID_KEYSTORE_BASE64 — APK podpisany kluczem testowym (do testów, nie do Google Play)."
+          fi
+      - run: flutter build apk --release --dart-define-from-file=env/prod.json
+      - run: flutter build appbundle --release --dart-define-from-file=env/prod.json
+      - name: Nazwy plików
+        run: |
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist/SYNX.apk
+          cp build/app/outputs/bundle/release/app-release.aab ../dist/SYNX.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SYNX-Android
+          path: dist/
+
+  windows:
+    name: Windows (instalator)
+    runs-on: windows-latest
+    env:
+      SIGNING_ENABLED: ${{ secrets.AZURE_CLIENT_ID != '' }}
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Przygotowanie projektu
+        run: bash tool/ci_prepare.sh
+      - run: flutter build windows --release --dart-define-from-file=env/prod.json
+      - name: Wersja
+        id: ver
+        run: |
+          echo "version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+      - name: Podpis programu (jeśli skonfigurowano Azure Artifact Signing)
+        if: env.SIGNING_ENABLED == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\app\build\windows\x64\runner\Release
+          files-folder-filter: exe,dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Instalator (Inno Setup)
+        working-directory: .
+        run: |
+          choco install innosetup -y --no-progress >/dev/null || true
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "//DAppVersion=${{ steps.ver.outputs.version }}" installer/windows/synx.iss
+          cp "dist/SYNX-Setup-${{ steps.ver.outputs.version }}.exe" dist/SYNX-Setup.exe
+      - name: Podpis instalatora
+        if: env.SIGNING_ENABLED == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SYNX-Windows
+          path: dist/SYNX-Setup*.exe
+
+  ios:
+    name: iOS (kontrola kompilacji)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Przygotowanie projektu
+        run: bash tool/ci_prepare.sh
+      - name: Budowanie bez podpisu (instalacja na iPhone wymaga TestFlight — patrz codemagic.yaml)
+        run: flutter build ios --release --no-codesign --dart-define-from-file=env/prod.json
+
+  release:
+    name: Wydanie (GitHub Releases)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: ls -la dist && (cd dist && sha256sum * > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: SYNX ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/SYNX.apk
+            dist/SYNX.aab
+            dist/SYNX-Setup.exe
+            dist/SHA256SUMS.txt
+
+  website:
+    name: Strona pobierania (GitHub Pages)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Uzupełnienie adresu repozytorium i wersji
+        run: |
+          sed -i "s#__REPO__#${{ github.repository }}#g; s#__VERSION__#${{ github.ref_name }}#g" website/index.html
+          cp app/assets/brand/logo_horizontal.svg app/assets/brand/icon_1024.png website/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: website }
+      - id: deploy
+        uses: actions/deploy-pages@v4

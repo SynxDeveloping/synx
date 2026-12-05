@@ -1,0 +1,11 @@
+<!-- Supabase → Authentication → Emails → Confirm signup. Temat: "Potwierdź konto SYNX" -->
+<div style="background:#0B0B0B;padding:40px 16px;font-family:Inter,Segoe UI,Arial,sans-serif;color:#F5F2EA">
+  <div style="max-width:480px;margin:0 auto;background:#171717;border:1px solid #2A2A2A;border-radius:16px;padding:32px">
+    <div style="font-size:22px;font-weight:700;letter-spacing:6px;color:#C6A45C">SYNX</div>
+    <h1 style="font-size:22px;margin:24px 0 8px">Potwierdź swoje konto</h1>
+    <p style="color:#929292;margin:0 0 24px">Wpisz ten kod w aplikacji SYNX:</p>
+    <div style="font-size:34px;font-weight:700;letter-spacing:10px;color:#E5C982;background:#222;border-radius:12px;padding:16px;text-align:center">{{ .Token }}</div>
+    <p style="color:#929292;margin:24px 0 0;font-size:14px">Albo kliknij: <a href="{{ .ConfirmationURL }}" style="color:#C6A45C">potwierdź adres e-mail</a>, a potem zaloguj się w aplikacji.</p>
+    <p style="color:#5f5f5f;margin:24px 0 0;font-size:12px">Jeśli to nie Ty zakładałeś konto, zignoruj tę wiadomość.</p>
+  </div>
+</div>
