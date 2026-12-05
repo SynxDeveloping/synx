@@ -3,6 +3,9 @@
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
 
+-- Te testy sprawdzają izolację wielu firm, więc włączamy tryb „własna firma”
+update public.app_config set value = 'own_workspace' where key = 'signup_mode';
+
 -- Użytkownicy testowi (rejestracja tworzy im profil i własną przestrzeń)
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000000a', 'alan@synx.test', '{"full_name":"Alan","company_name":"SYNX Developing"}'),
