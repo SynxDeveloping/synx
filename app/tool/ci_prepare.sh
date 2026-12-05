@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY="$(command -v python3 || command -v python)"
+export PYTHONIOENCODING=utf-8  # polskie znaki w konsoli Windows
 
 flutter create --platforms=android,ios,windows,macos --org pl.synx --project-name synx . >/dev/null
 # `flutter create` dodaje przykładowy test licznika — nie dotyczy SYNX

@@ -26,9 +26,9 @@ def edit(path, fn, required=True):
     if after != before:
         with open(full, 'w', encoding='utf-8') as f:
             f.write(after)
-        print('✓', path)
+        print('[zmieniono]', path)
     else:
-        print('=', path)
+        print('[bez zmian]', path)
 
 
 # ----------------------------------------------------------------- Android
