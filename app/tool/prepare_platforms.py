@@ -42,18 +42,22 @@ def manifest(s):
 edit('android/app/src/main/AndroidManifest.xml', manifest)
 
 SIGNING_KTS = '''
-val keystoreProperties = java.util.Properties()
+val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 '''
+# W skryptach .kts nazwa `java` wskazuje rozszerzenie Gradle, więc klasy importujemy na górze pliku.
+KTS_IMPORTS = 'import java.io.FileInputStream\nimport java.util.Properties\n\n'
 
 
 def gradle_kts(s):
     s = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 23', s)
     if 'keystoreProperties' not in s:
-        s = s.replace('android {', SIGNING_KTS + '\nandroid {', 1)
+        if 'import java.util.Properties' not in s:
+            s = KTS_IMPORTS + s
+        s = s.replace('\nandroid {', '\n' + SIGNING_KTS + '\nandroid {', 1)
         s = s.replace(
             '    buildTypes {',
             '''    signingConfigs {
