@@ -76,7 +76,11 @@ class Repository extends ChangeNotifier {
   });
 
   List<Workspace> get workspaces => _cached('workspaces', () {
-    final mine = store.rows('workspace_members').where((m) => m['user_id'] == userId).map((m) => m['workspace_id']).toSet();
+    final mine = store
+        .rows('workspace_members')
+        .where((m) => m['user_id'] == userId && m['approved'] != false)
+        .map((m) => m['workspace_id'])
+        .toSet();
     final list = _parse('workspaces', Workspace.fromJson).where((w) => mine.contains(w.id)).toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return list;
@@ -91,9 +95,24 @@ class Repository extends ChangeNotifier {
 
   String? get workspaceId => workspace?.id;
 
+  /// Stan dostępu zalogowanej osoby (czy właściciel już ją zatwierdził).
+  AccessState get access {
+    final mine = _parse('workspace_members', Member.fromJson).where((m) => m.userId == userId).toList();
+    if (mine.any((m) => m.approved)) return AccessState.granted;
+    if (mine.isNotEmpty) return AccessState.pending;
+    return sync.lastSyncedAt == null ? AccessState.loading : AccessState.noAccess;
+  }
+
+  /// Osoby czekające na zatwierdzenie w aktywnej firmie.
+  List<Member> get pendingMembers => _cached('pending', () {
+    final ws = workspaceId;
+    return _parse('workspace_members', Member.fromJson).where((m) => m.workspaceId == ws && !m.approved).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+  });
+
   List<Member> get members => _cached('members', () {
     final ws = workspaceId;
-    final list = _parse('workspace_members', Member.fromJson).where((m) => m.workspaceId == ws).toList()
+    final list = _parse('workspace_members', Member.fromJson).where((m) => m.workspaceId == ws && m.approved).toList()
       ..sort((a, b) => a.role.index != b.role.index ? a.role.index.compareTo(b.role.index) : a.name.compareTo(b.name));
     return list;
   });
@@ -766,6 +785,34 @@ class Repository extends ChangeNotifier {
     }
   }
 
+  /// Zatwierdza osobę / zmienia jej imię, nazwisko, stanowisko i rolę.
+  Future<void> setMemberDetails(
+    Member m, {
+    required String firstName,
+    required String lastName,
+    String? jobTitle,
+    WorkspaceRole? role,
+  }) async {
+    _requireManage();
+    try {
+      await client.rpc(
+        'set_member_details',
+        params: {
+          'p_member': m.id,
+          'p_first': firstName.trim(),
+          'p_last': lastName.trim(),
+          'p_job': jobTitle?.trim() ?? '',
+          'p_role': m.role == WorkspaceRole.owner ? null : role?.db,
+        },
+      );
+      await sync.syncNow();
+    } on PostgrestException catch (e) {
+      throw SynxException(e.message);
+    } catch (_) {
+      throw const SynxException('Zatwierdzanie osób wymaga połączenia z internetem.');
+    }
+  }
+
   void changeMemberRole(Member m, WorkspaceRole role) {
     _requireManage();
     if (m.role == WorkspaceRole.owner) throw const SynxException('Nie można zmienić roli właściciela.');
@@ -836,6 +883,8 @@ class Repository extends ChangeNotifier {
     super.dispose();
   }
 }
+
+enum AccessState { loading, granted, pending, noAccess }
 
 class SearchResults {
   const SearchResults({this.tasks = const [], this.projects = const [], this.events = const [], this.notes = const []});

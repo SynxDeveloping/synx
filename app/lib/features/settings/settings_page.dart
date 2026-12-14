@@ -6,7 +6,7 @@ import '../../core/app_controller.dart';
 import '../../core/auth/secure_session_storage.dart';
 import '../../core/config/env.dart';
 import '../../core/data/models.dart';
-import '../../core/data/repository.dart';
+import '../../shared/widgets/premium.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/synx_colors.dart';
@@ -212,72 +212,37 @@ class _Hint extends StatelessWidget {
 // Profil
 // ---------------------------------------------------------------------
 
-class _ProfileSection extends StatefulWidget {
+class _ProfileSection extends StatelessWidget {
   const _ProfileSection();
-
-  @override
-  State<_ProfileSection> createState() => _ProfileSectionState();
-}
-
-class _ProfileSectionState extends State<_ProfileSection> {
-  late final TextEditingController _name;
-  late final TextEditingController _job;
-
-  @override
-  void initState() {
-    super.initState();
-    final me = context.repoRead.me;
-    _name = TextEditingController(text: me.fullName ?? '');
-    _job = TextEditingController(text: me.jobTitle ?? '');
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _job.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final repo = context.repo;
+    final p = context.synx;
+    Member? mine;
+    for (final m in repo.members) {
+      if (m.userId == repo.userId) mine = m;
+    }
+    final job = mine?.jobTitle ?? repo.me.jobTitle;
+    Widget row(IconData icon, String label, String value) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: p.gold),
+      title: Text(label, style: context.text.labelSmall?.copyWith(color: p.textMuted)),
+      subtitle: Text(value, style: context.text.bodyLarge),
+    );
     return _SectionBody(
       children: [
-        Center(child: Avatar(_name.text.isEmpty ? repo.me.name : _name.text, size: 84)),
+        Center(child: Avatar(repo.me.name, size: 84)),
         const SizedBox(height: 24),
-        TextField(
-          controller: _name,
-          maxLength: 120,
-          decoration: InputDecoration(labelText: S.t.fullName, counterText: ''),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _job,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: 'Stanowisko', counterText: ''),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          enabled: false,
-          controller: TextEditingController(text: repo.email),
-          decoration: InputDecoration(labelText: S.t.email, prefixIcon: const Icon(Icons.alternate_email_rounded)),
-        ),
-        const SizedBox(height: 20),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton(
-            onPressed: () {
-              if (_name.text.trim().isEmpty) {
-                showSnack(context, 'Podaj imię i nazwisko', error: true);
-                return;
-              }
-              if (guardedSync(context, () => repo.updateProfile(fullName: _name.text, jobTitle: _job.text))) {
-                showSnack(context, 'Zapisano profil');
-              }
-            },
-            child: Text(S.t.save),
-          ),
+        row(Icons.person_outline_rounded, S.t.fullName, repo.me.fullName ?? '—'),
+        row(Icons.badge_outlined, 'Stanowisko', (job?.isNotEmpty ?? false) ? job! : '—'),
+        row(Icons.shield_outlined, 'Rola', S.t.role(repo.myRole)),
+        row(Icons.alternate_email_rounded, S.t.email, repo.email),
+        const SizedBox(height: 12),
+        _Hint(
+          repo.canManage && mine != null
+              ? 'Swoje dane zmienisz w sekcji „Zespół i uprawnienia”.'
+              : 'Imię, nazwisko i stanowisko nadaje właściciel firmy. Jeśli coś się nie zgadza, poproś go o zmianę.',
         ),
       ],
     );
@@ -639,17 +604,18 @@ class _CompanySection extends StatelessWidget {
                   if (id != null) repo.setActiveWorkspace(id);
                 },
               ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.add_business_outlined),
-              label: const Text('Utwórz nową firmę'),
-              onPressed: () async {
-                final name = await promptText(context, title: 'Nowa firma', hint: 'np. SYNX Developing');
-                if (name == null || name.isEmpty || !context.mounted) return;
-                if (await guarded(context, () => repo.createWorkspace(name)) && context.mounted) {
-                  showSnack(context, 'Utworzono firmę „$name”');
-                }
-              },
-            ),
+            if (repo.isOwner)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_business_outlined),
+                label: const Text('Utwórz nową firmę'),
+                onPressed: () async {
+                  final name = await promptText(context, title: 'Nowa firma', hint: 'np. SYNX Developing');
+                  if (name == null || name.isEmpty || !context.mounted) return;
+                  if (await guarded(context, () => repo.createWorkspace(name)) && context.mounted) {
+                    showSnack(context, 'Utworzono firmę „$name”');
+                  }
+                },
+              ),
           ],
         ),
         const SizedBox(height: 28),
@@ -688,91 +654,175 @@ class _CompanySection extends StatelessWidget {
 // Zespół
 // ---------------------------------------------------------------------
 
-class _TeamSection extends StatelessWidget {
-  const _TeamSection();
-
-  Future<void> _add(BuildContext context, Repository repo) async {
-    final email = TextEditingController();
-    var role = WorkspaceRole.member;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Dodaj osobę do firmy'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Osoba musi najpierw założyć konto w SYNX tym samym adresem e-mail.',
-                  style: ctx.text.bodySmall?.copyWith(color: ctx.synx.textMuted),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: email,
-                  autofocus: true,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(labelText: S.t.email),
-                ),
-                const SizedBox(height: 14),
-                for (final r in [WorkspaceRole.admin, WorkspaceRole.member, WorkspaceRole.viewer])
-                  RadioListTile<WorkspaceRole>(
-                    contentPadding: EdgeInsets.zero,
-                    value: r,
-                    groupValue: role,
-                    onChanged: (v) => setS(() => role = v!),
-                    title: Text(S.t.role(r)),
-                    subtitle: Text(S.t.roleDescription(r)),
+/// Formularz: imię, nazwisko, stanowisko i rola (zatwierdzenie lub edycja).
+Future<void> showMemberDetailsDialog(BuildContext context, Member m) async {
+  final repo = context.repoRead;
+  final (first0, last0) = m.nameParts;
+  final first = TextEditingController(text: first0);
+  final last = TextEditingController(text: last0);
+  final job = TextEditingController(text: m.jobTitle ?? '');
+  var role = m.role;
+  final formKey = GlobalKey<FormState>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setS) => AlertDialog(
+        title: Text(m.approved ? 'Dane pracownika' : 'Zatwierdź nową osobę'),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(m.email ?? '', style: ctx.text.labelMedium?.copyWith(color: ctx.synx.gold)),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: first,
+                    autofocus: true,
+                    maxLength: 60,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Imię', counterText: ''),
+                    validator: (v) => (v?.trim().isEmpty ?? true) ? S.t.required : null,
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: last,
+                    maxLength: 60,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Nazwisko', counterText: ''),
+                    validator: (v) => (v?.trim().isEmpty ?? true) ? S.t.required : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: job,
+                    maxLength: 120,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(labelText: 'Stanowisko', hintText: 'np. Kierownik budowy', counterText: ''),
+                  ),
+                  if (m.role != WorkspaceRole.owner) ...[
+                    const SizedBox(height: 12),
+                    for (final r in [WorkspaceRole.admin, WorkspaceRole.member, WorkspaceRole.viewer])
+                      RadioListTile<WorkspaceRole>(
+                        contentPadding: EdgeInsets.zero,
+                        value: r,
+                        groupValue: role,
+                        onChanged: (v) => setS(() => role = v!),
+                        title: Text(S.t.role(r)),
+                        subtitle: Text(S.t.roleDescription(r)),
+                      ),
+                  ],
+                ],
+              ),
             ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(S.t.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(S.t.add)),
-          ],
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(S.t.cancel)),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, true);
+            },
+            child: Text(m.approved ? S.t.save : 'Zatwierdź'),
+          ),
+        ],
       ),
-    );
-    if (ok != true || email.text.trim().isEmpty || !context.mounted) return;
-    if (await guarded(context, () => repo.addMember(email.text, role)) && context.mounted) {
-      showSnack(context, 'Dodano ${email.text.trim()}');
-    }
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final done = await guarded(
+    context,
+    () => repo.setMemberDetails(m, firstName: first.text, lastName: last.text, jobTitle: job.text, role: role),
+  );
+  if (done && context.mounted) {
+    showSnack(context, m.approved ? 'Zapisano dane' : 'Zatwierdzono ${first.text.trim()} ${last.text.trim()}');
   }
+}
+
+class _TeamSection extends StatelessWidget {
+  const _TeamSection();
 
   @override
   Widget build(BuildContext context) {
     final repo = context.repo;
+    final p = context.synx;
+    final pending = repo.canManage ? repo.pendingMembers : const <Member>[];
     return _SectionBody(
       children: [
-        const _Hint(
-          'Role: właściciel i administrator zarządzają zespołem, członkowie pracują na danych, obserwatorzy tylko przeglądają.',
+        _Hint(
+          repo.canManage
+              ? 'Nowe osoby rejestrują się samym e-mailem i hasłem. Dostęp do danych dostają dopiero, '
+                    'gdy nadasz im imię, nazwisko i stanowisko.'
+              : 'Role: właściciel i administrator zarządzają zespołem, członkowie pracują na danych, obserwatorzy tylko przeglądają.',
         ),
-        if (repo.canManage)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: () => _add(context, repo),
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: const Text('Dodaj osobę'),
-            ),
+        if (pending.isNotEmpty) ...[
+          Row(
+            children: [
+              Text('Czekają na zatwierdzenie', style: context.text.titleSmall),
+              const SizedBox(width: 8),
+              CountPill(pending.length),
+            ],
           ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          for (final m in pending)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: const GlowIcon(Icons.hourglass_top_rounded, size: 38, iconSize: 18),
+                title: Text(m.email ?? 'Nowa osoba'),
+                subtitle: const Text('Brak dostępu do czasu zatwierdzenia'),
+                trailing: Wrap(
+                  spacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Odrzuć',
+                      icon: const Icon(Icons.close_rounded, color: SynxColors.danger),
+                      onPressed: () async {
+                        final ok = await confirmDialog(
+                          context,
+                          title: 'Odrzucić ${m.email ?? 'tę osobę'}?',
+                          message: 'Konto nie dostanie dostępu do firmy.',
+                        );
+                        if (ok && context.mounted) guardedSync(context, () => repo.removeMember(m));
+                      },
+                    ),
+                    FilledButton(onPressed: () => showMemberDetailsDialog(context, m), child: const Text('Zatwierdź')),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 20),
+          Text('Zespół', style: context.text.titleSmall),
+          const SizedBox(height: 8),
+        ],
         for (final m in repo.members)
           Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               leading: Avatar(m.name, size: 38),
               title: Text(m.userId == repo.userId ? '${m.name} (Ty)' : m.name),
-              subtitle: Text(S.t.role(m.role)),
-              trailing: m.role == WorkspaceRole.owner
-                  ? const Pill(label: 'Właściciel', color: SynxColors.gold)
-                  : PopupMenuButton<String>(
-                      enabled: repo.canManage || m.userId == repo.userId,
+              subtitle: Text(
+                [
+                  if (m.jobTitle != null) m.jobTitle!,
+                  S.t.role(m.role),
+                  if (repo.canManage && m.email != null) m.email!,
+                ].join(' · '),
+                style: context.text.bodySmall?.copyWith(color: p.textMuted),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (m.role == WorkspaceRole.owner) const Pill(label: 'Właściciel', color: SynxColors.gold),
+                  if ((repo.canManage && (m.role != WorkspaceRole.owner || repo.isOwner)) ||
+                      (m.userId == repo.userId && m.role != WorkspaceRole.owner))
+                    PopupMenuButton<String>(
                       onSelected: (v) async {
-                        if (v == 'remove') {
+                        if (v == 'edit') {
+                          await showMemberDetailsDialog(context, m);
+                        } else if (v == 'remove') {
                           final self = m.userId == repo.userId;
                           final ok = await confirmDialog(
                             context,
@@ -785,18 +835,23 @@ class _TeamSection extends StatelessWidget {
                         }
                       },
                       itemBuilder: (_) => [
-                        if (repo.canManage)
+                        if (repo.canManage && (m.role != WorkspaceRole.owner || repo.isOwner))
+                          const PopupMenuItem(value: 'edit', child: Text('Imię, nazwisko, stanowisko')),
+                        if (repo.canManage && m.role != WorkspaceRole.owner)
                           for (final r in [WorkspaceRole.admin, WorkspaceRole.member, WorkspaceRole.viewer])
                             CheckedPopupMenuItem(value: r.db, checked: m.role == r, child: Text(S.t.role(r))),
-                        PopupMenuItem(
-                          value: 'remove',
-                          child: Text(
-                            m.userId == repo.userId ? 'Opuść firmę' : 'Usuń z firmy',
-                            style: const TextStyle(color: SynxColors.danger),
+                        if (m.role != WorkspaceRole.owner && (repo.canManage || m.userId == repo.userId))
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text(
+                              m.userId == repo.userId ? 'Opuść firmę' : 'Usuń z firmy',
+                              style: const TextStyle(color: SynxColors.danger),
+                            ),
                           ),
-                        ),
                       ],
                     ),
+                ],
+              ),
             ),
           ),
       ],

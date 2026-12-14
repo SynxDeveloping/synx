@@ -184,6 +184,17 @@ class SyncService extends ChangeNotifier {
       final rows = await _fetchAll(t);
       store.replaceAll(t, rows);
     }
+    // Nowa firma (np. właściciel właśnie zatwierdził konto albo dodał nas do
+    // innej firmy) — pobieramy dane od nowa, żeby nie pominąć starszych wpisów.
+    final ids = store.rows('workspaces').map((r) => r['id'] as String).toList()..sort();
+    final known = (store.meta('workspaces') ?? '').split(',').where((e) => e.isNotEmpty).toSet();
+    if (ids.any((id) => !known.contains(id))) {
+      for (final t in incrementalTables.keys) {
+        store.setMeta('cursor:$t', null);
+      }
+    }
+    store.setMeta('workspaces', ids.join(','));
+
     // Powiadomienia: najnowsze 300
     final notes = await client.from('notifications').select().order('created_at', ascending: false).limit(300);
     store.replaceAll('notifications', notes.map((r) => Map<String, dynamic>.from(r)));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app_controller.dart';
+import 'core/data/repository.dart';
 import 'core/l10n/strings.dart';
 import 'core/theme/synx_colors.dart';
 import 'core/theme/synx_theme.dart';
@@ -46,16 +47,24 @@ class _Gate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppScope.of(context);
+    final repo = c.repo;
+    final access = repo?.access;
     final Widget child = switch (c.status) {
       AppStatus.starting => const SplashScreen(),
       AppStatus.notConfigured => const NotConfiguredScreen(),
       AppStatus.failed => StartupErrorScreen(message: c.startupError ?? ''),
       AppStatus.signedOut => const LoginScreen(),
-      AppStatus.signedIn => c.repo == null ? const SplashScreen() : const HomeShell(),
+      AppStatus.signedIn => switch (access) {
+        null => const SplashScreen(),
+        AccessState.granted => const HomeShell(),
+        AccessState.loading when !repo!.sync.isOffline => const SplashScreen(),
+        _ => const PendingApprovalScreen(),
+      },
     };
+    final key = c.status == AppStatus.signedIn ? '${c.status}-${access == AccessState.granted}' : '${c.status}';
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 350),
-      child: KeyedSubtree(key: ValueKey(c.status), child: child),
+      child: KeyedSubtree(key: ValueKey(key), child: child),
     );
   }
 }
@@ -162,6 +171,86 @@ class StartupErrorScreen extends StatelessWidget {
                 const SizedBox(height: 20),
                 FilledButton(onPressed: () => AppScope.read(context).init(), child: Text(S.t.retry)),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Konto założone, ale właściciel jeszcze nie nadał imienia, nazwiska
+/// i stanowiska — do tego czasu nie ma dostępu do danych firmy.
+class PendingApprovalScreen extends StatefulWidget {
+  const PendingApprovalScreen({super.key});
+
+  @override
+  State<PendingApprovalScreen> createState() => _PendingApprovalScreenState();
+}
+
+class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    final repo = AppScope.read(context).repo;
+    if (repo == null) return;
+    setState(() => _busy = true);
+    await repo.sync.syncNow();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppScope.of(context);
+    final repo = c.repo;
+    final p = context.synx;
+    final offline = repo?.sync.isOffline ?? false;
+    final removed = repo?.access == AccessState.noAccess;
+    final (icon, title, text) = offline && repo?.access == AccessState.loading
+        ? (Icons.cloud_off_rounded, 'Brak połączenia', 'Połącz się z internetem, żeby sprawdzić swoje konto.')
+        : removed
+        ? (Icons.block_rounded, 'Brak dostępu', 'Twoje konto nie jest przypisane do żadnej firmy. Skontaktuj się z właścicielem.')
+        : (
+            Icons.hourglass_top_rounded,
+            'Konto czeka na zatwierdzenie',
+            'Właściciel firmy musi nadać Ci imię, nazwisko i stanowisko. '
+                'Gdy to zrobi, SYNX otworzy się automatycznie.',
+          );
+    return AmbientBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: PremiumSurface(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SynxLogo(size: 36),
+                    const SizedBox(height: 28),
+                    GlowIcon(icon, size: 60),
+                    const SizedBox(height: 18),
+                    Text(title, textAlign: TextAlign.center, style: context.text.titleLarge),
+                    const SizedBox(height: 10),
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium?.copyWith(color: p.textMuted),
+                    ),
+                    if (repo != null) ...[
+                      const SizedBox(height: 14),
+                      Text(repo.email, style: context.text.labelMedium?.copyWith(color: p.gold)),
+                    ],
+                    const SizedBox(height: 26),
+                    GoldButton(label: 'Sprawdź ponownie', onPressed: _check, busy: _busy, expand: true),
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: () => c.signOut(), child: Text(S.t.signOut)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

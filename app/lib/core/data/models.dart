@@ -98,14 +98,37 @@ class Workspace {
 }
 
 class Member {
-  const Member({required this.id, required this.workspaceId, required this.userId, required this.role, this.displayName});
+  const Member({
+    required this.id,
+    required this.workspaceId,
+    required this.userId,
+    required this.role,
+    this.displayName,
+    this.email,
+    this.jobTitle,
+    this.approved = true,
+  });
   final String id;
   final String workspaceId;
   final String userId;
   final WorkspaceRole role;
   final String? displayName;
+  final String? email;
+  final String? jobTitle;
 
-  String get name => (displayName?.trim().isNotEmpty ?? false) ? displayName!.trim() : 'Użytkownik';
+  /// false = konto czeka, aż właściciel nada imię, nazwisko i stanowisko.
+  final bool approved;
+
+  bool get hasName => displayName?.trim().isNotEmpty ?? false;
+  String get name => hasName ? displayName!.trim() : (email?.trim().isNotEmpty ?? false ? email!.trim() : 'Użytkownik');
+
+  /// Imię i nazwisko rozdzielone (do formularza edycji).
+  (String, String) get nameParts {
+    if (!hasName) return ('', '');
+    final s = displayName!.trim();
+    final i = s.indexOf(' ');
+    return i < 0 ? (s, '') : (s.substring(0, i), s.substring(i + 1).trim());
+  }
 
   factory Member.fromJson(Json j) => Member(
     id: j['id'] as String,
@@ -113,6 +136,9 @@ class Member {
     userId: j['user_id'] as String,
     role: WorkspaceRole.parse(j['role']),
     displayName: _str(j['display_name']),
+    email: _str(j['email']),
+    jobTitle: _str(j['job_title']),
+    approved: j['approved'] != false,
   );
 }
 

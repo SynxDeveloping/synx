@@ -24,8 +24,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _password2 = TextEditingController();
-  final _name = TextEditingController();
-  final _company = TextEditingController();
   final _code = TextEditingController();
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
@@ -37,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    for (final c in [_email, _password, _password2, _name, _company, _code]) {
+    for (final c in [_email, _password, _password2, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -63,11 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
         case _Mode.signIn:
           await _client.auth.signInWithPassword(email: email, password: _password.text);
         case _Mode.signUp:
-          final res = await _client.auth.signUp(
-            email: email,
-            password: _password.text,
-            data: {'full_name': _name.text.trim(), if (_company.text.trim().isNotEmpty) 'company_name': _company.text.trim()},
-          );
+          final res = await _client.auth.signUp(email: email, password: _password.text);
           if (res.session == null && mounted) {
             setState(() {
               _mode = _Mode.confirm;
@@ -183,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final p = context.synx;
     final (title, subtitle, button) = switch (_mode) {
       _Mode.signIn => ('Witaj ponownie', 'Zaloguj się do swojego SYNX', S.t.signIn),
-      _Mode.signUp => ('Załóż konto', 'Twoja firma w jednym miejscu', S.t.signUp),
+      _Mode.signUp => ('Załóż konto', 'Wystarczy e-mail i hasło. Resztę danych nada właściciel firmy.', S.t.signUp),
       _Mode.confirm => ('Potwierdź e-mail', 'Ostatni krok rejestracji', 'Potwierdź'),
       _Mode.resetRequest => (S.t.resetPassword, 'Wyślemy Ci kod na e-mail', 'Wyślij kod'),
       _Mode.resetVerify => ('Ustaw nowe hasło', 'Wpisz kod z wiadomości', 'Zmień hasło i zaloguj'),
@@ -203,26 +197,6 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 28),
               if (_info != null) _Banner(text: _info!, color: p.gold, icon: Icons.mark_email_read_outlined),
               if (_error != null) _Banner(text: _error!, color: SynxColors.danger, icon: Icons.error_outline_rounded),
-              if (_mode == _Mode.signUp) ...[
-                TextFormField(
-                  controller: _name,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.name],
-                  decoration: InputDecoration(labelText: S.t.fullName, prefixIcon: const Icon(Icons.person_outline_rounded)),
-                  validator: (v) => (v?.trim().isEmpty ?? true) ? S.t.required : null,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _company,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.organizationName],
-                  decoration: InputDecoration(
-                    labelText: '${S.t.companyName} (opcjonalnie)',
-                    prefixIcon: const Icon(Icons.business_outlined),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
               TextFormField(
                 controller: _email,
                 enabled: _mode != _Mode.confirm && _mode != _Mode.resetVerify,

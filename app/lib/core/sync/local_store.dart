@@ -171,8 +171,12 @@ class LocalStore {
     if (t.length != before) _touch(table);
   }
 
-  void setMeta(String key, String value) {
-    _meta[key] = value;
+  void setMeta(String key, String? value) {
+    if (value == null) {
+      _meta.remove(key);
+    } else {
+      _meta[key] = value;
+    }
     _dirty.add('_meta');
     _scheduleSave();
   }

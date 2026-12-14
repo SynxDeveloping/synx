@@ -31,7 +31,8 @@ void main() {
 
     await _tap(tester, find.text('Załóż konto'));
     await tester.pumpAndSettle();
-    expect(find.text('Imię i nazwisko'), findsOneWidget);
+    expect(find.text('Imię i nazwisko'), findsNothing);
+    expect(find.textContaining('nada właściciel'), findsOneWidget);
     expect(find.text('Powtórz hasło'), findsOneWidget);
 
     await _tap(tester, find.text('Wróć do logowania'));
