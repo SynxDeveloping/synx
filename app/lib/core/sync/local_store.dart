@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
 import '../data/models.dart';
+import '../platform/store_backend.dart';
 import '../utils/ids.dart';
 
 /// Rodzaj zmiany czekającej na wysłanie do serwera.
@@ -52,11 +51,11 @@ class PendingOp {
 
 /// Lokalna baza danych SYNX: kopia tabel w plikach JSON na urządzeniu
 /// i kolejka zmian do wysłania. Dzięki niej aplikacja działa bez internetu.
-/// Dane każdego użytkownika są w osobnym folderze.
+/// Dane każdego użytkownika są osobno (folder w aplikacji / klucze w przeglądarce).
 class LocalStore {
-  LocalStore._(this._dir);
+  LocalStore._(this._backend);
 
-  final Directory _dir;
+  final StoreBackend _backend;
   final Map<String, Map<String, Json>> _tables = {};
   final List<PendingOp> _outbox = [];
   final Map<String, String> _meta = {};
@@ -69,31 +68,23 @@ class LocalStore {
   List<PendingOp> get outbox => List.unmodifiable(_outbox);
   bool get hasPending => _outbox.isNotEmpty;
 
-  /// Otwiera dane użytkownika w folderze aplikacji [base] (np. Application Support).
-  static Future<LocalStore> open(Directory base, String userId) async {
-    final dir = Directory('${base.path}${Platform.pathSeparator}synx_data${Platform.pathSeparator}$userId');
-    await dir.create(recursive: true);
-    final store = LocalStore._(dir);
+  /// Otwiera dane w podanym miejscu (pliki w aplikacji / pamięć przeglądarki).
+  static Future<LocalStore> openWith(StoreBackend backend) async {
+    final store = LocalStore._(backend);
     await store._load();
     return store;
   }
-
-  /// Wersja do testów: dane w podanym katalogu.
-  static Future<LocalStore> openAt(Directory dir) async {
-    await dir.create(recursive: true);
-    final store = LocalStore._(dir);
-    await store._load();
-    return store;
-  }
-
-  File _file(String name) => File('${_dir.path}${Platform.pathSeparator}$name.json');
 
   Future<void> _load() async {
-    await for (final entity in _dir.list()) {
-      if (entity is! File || !entity.path.endsWith('.json')) continue;
-      final name = entity.uri.pathSegments.last.replaceAll('.json', '');
+    Map<String, String> files;
+    try {
+      files = await _backend.readAll();
+    } catch (_) {
+      return;
+    }
+    for (final MapEntry(key: name, value: content) in files.entries) {
       try {
-        final decoded = jsonDecode(await entity.readAsString());
+        final decoded = jsonDecode(content);
         if (name == '_outbox' && decoded is List) {
           _outbox.addAll(decoded.whereType<Map>().map((m) => PendingOp.fromJson(m.cast<String, dynamic>())));
         } else if (name == '_meta' && decoded is Map) {
@@ -238,11 +229,8 @@ class LocalStore {
         '_meta' => _meta,
         _ => _table(name),
       };
-      final file = _file(name);
-      final tmp = File('${file.path}.tmp');
       try {
-        await tmp.writeAsString(jsonEncode(data), flush: true);
-        await tmp.rename(file.path);
+        await _backend.write(name, jsonEncode(data));
       } catch (_) {
         _dirty.add(name);
       }
@@ -257,6 +245,6 @@ class LocalStore {
     _meta.clear();
     _dirty.clear();
     _version++;
-    if (await _dir.exists()) await _dir.delete(recursive: true);
+    await _backend.deleteAll();
   }
 }

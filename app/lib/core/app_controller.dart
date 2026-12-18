@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/secure_session_storage.dart';
@@ -79,7 +78,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _openUser(User user) async {
     if (_openedUserId == user.id) return;
     _openedUserId = user.id;
-    final store = await LocalStore.open(await getApplicationSupportDirectory(), user.id);
+    final store = await LocalStore.openWith(await openUserBackend(user.id));
     final sync = SyncService(client, store);
     final r = Repository(client: client, store: store, sync: sync, userId: user.id, email: user.email ?? '');
     r.addListener(notifyListeners);

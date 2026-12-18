@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:synx/core/data/models.dart';
+import 'package:synx/core/platform/io_store_backend.dart';
 import 'package:synx/core/sync/local_store.dart';
 import 'package:synx/core/utils/dates.dart';
 import 'package:synx/core/utils/ids.dart';
@@ -134,7 +135,7 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('Kolejka: upsert + update = jeden upsert', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.put('tasks', {'id': 't1', 'title': 'A'});
     s.enqueue(PendingOp(table: 'tasks', rowId: 't1', kind: OpKind.upsert));
     s.enqueue(PendingOp(table: 'tasks', rowId: 't1', kind: OpKind.update, patch: {'title': 'B'}));
@@ -145,7 +146,7 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('Kolejka: dwie aktualizacje łączą się w jedną', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.enqueue(PendingOp(table: 'notifications', rowId: 'n1', kind: OpKind.update, patch: {'read_at': '1'}));
     s.enqueue(PendingOp(table: 'notifications', rowId: 'n1', kind: OpKind.update, patch: {'x': 2}));
     eq(s.outbox.length, 1);
@@ -155,7 +156,7 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('Kolejka: usunięcie zastępuje wcześniejsze zmiany', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.enqueue(PendingOp(table: 'task_tags', rowId: 'x', kind: OpKind.upsert));
     s.enqueue(PendingOp(table: 'task_tags', rowId: 'x', kind: OpKind.delete));
     eq(s.outbox.length, 1);
@@ -166,7 +167,7 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('Synchronizacja: dane z serwera nie nadpisują niewysłanych zmian', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.put('tags', {'id': 'local', 'name': 'offline'});
     s.enqueue(PendingOp(table: 'tags', rowId: 'local', kind: OpKind.upsert));
     s.put('tags', {'id': 'gone', 'name': 'usuwany'});
@@ -197,7 +198,7 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('retainWhere usuwa dane firm bez dostępu, ale nie niewysłane', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.putAll('tasks', [
       {'id': 'a', 'workspace_id': 'w1'},
       {'id': 'b', 'workspace_id': 'w2'},
@@ -211,20 +212,20 @@ void runLogicCases(TestFn test, EqFn eq) {
 
   test('Dane i kolejka przetrwają zamknięcie aplikacji', () async {
     final dir = await tmp();
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     s.put('notes', {'id': 'n1', 'title': 'Pomysł', 'content': 'Zażółć gęślą jaźń'});
     s.enqueue(PendingOp(table: 'notes', rowId: 'n1', kind: OpKind.upsert));
     s.setMeta('cursor:notes', '2026-12-01T10:00:00Z');
     await s.flush();
 
-    final again = await LocalStore.openAt(dir);
+    final again = await LocalStore.openWith(IoStoreBackend(dir));
     eq(again.row('notes', 'n1')?['content'], 'Zażółć gęślą jaźń', 'polskie znaki');
     eq(again.outbox.length, 1);
     eq(again.outbox.single.table, 'notes');
     eq(again.meta('cursor:notes'), '2026-12-01T10:00:00Z');
     again.completeOp(again.outbox.single);
     await again.flush();
-    eq((await LocalStore.openAt(dir)).outbox.isEmpty, true);
+    eq((await LocalStore.openWith(IoStoreBackend(dir))).outbox.isEmpty, true);
 
     await again.wipe();
     eq(await dir.exists(), false, 'wylogowanie czyści dane');
@@ -233,7 +234,7 @@ void runLogicCases(TestFn test, EqFn eq) {
   test('Uszkodzony plik nie blokuje startu', () async {
     final dir = await tmp();
     await File('${dir.path}${Platform.pathSeparator}tasks.json').writeAsString('{to nie jest json');
-    final s = await LocalStore.openAt(dir);
+    final s = await LocalStore.openWith(IoStoreBackend(dir));
     eq(s.rows('tasks').isEmpty, true);
     await dir.delete(recursive: true);
   });

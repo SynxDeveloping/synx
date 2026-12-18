@@ -1,7 +1,8 @@
 # SYNX — automatyczne sprawdzanie i budowanie przy każdej zmianie.
 #  1. Baza danych: migracje + testy bezpieczeństwa (RLS) na czystym PostgreSQL
 #  2. Aplikacja: analiza kodu i testy
-#  3. Wersje: Android (APK + AAB), Windows (instalator), iOS (kontrola kompilacji)
+#  3. Wersje: Android (APK + AAB), Windows (instalator), iOS (kontrola kompilacji),
+#     przeglądarka (iPhone, iPad, każdy komputer) — strona synxdeveloping.github.io/synx/app/
 # Gotowe pliki są w zakładce Actions → wybrany przebieg → „Artifacts".
 name: SYNX CI
 
@@ -171,6 +172,27 @@ jobs:
       - name: Budowanie bez podpisu (instalacja na iPhone wymaga TestFlight — patrz codemagic.yaml)
         run: flutter build ios --release --no-codesign --dart-define-from-file=env/prod.json
 
+  web:
+    name: Przeglądarka (iPhone / iPad / komputer)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Przygotowanie projektu
+        run: bash tool/ci_prepare.sh
+      - name: Budowanie wersji w przeglądarce
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          flutter build web --release --base-href "/${REPO_NAME}/app/" --dart-define-from-file=env/prod.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SYNX-Web
+          path: app/build/web/
+
   release:
     name: Wydanie (GitHub Releases)
     if: startsWith(github.ref, 'refs/tags/v')
@@ -193,9 +215,13 @@ jobs:
             dist/SHA256SUMS.txt
 
   website:
-    name: Strona pobierania (GitHub Pages)
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [release]
+    name: Strona pobierania + SYNX w przeglądarce (GitHub Pages)
+    if: >-
+      always() && github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.web.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    needs: [web, release]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -205,10 +231,14 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: SYNX-Web, path: website/app }
       - name: Uzupełnienie adresu repozytorium i wersji
         run: |
-          sed -i "s#__REPO__#${{ github.repository }}#g; s#__VERSION__#${{ github.ref_name }}#g" website/index.html
+          VERSION="v$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//' | tr -d '[:space:]')"
+          sed -i "s#__REPO__#${{ github.repository }}#g; s#__VERSION__#${VERSION}#g" website/index.html
           cp app/assets/brand/logo_horizontal.svg app/assets/brand/icon_1024.png website/
+          touch website/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: website }

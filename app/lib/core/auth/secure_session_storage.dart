@@ -1,8 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../platform/platform_services.dart';
+
+export '../platform/platform_services.dart' show deviceId, currentPlatform, currentDeviceName, openUserBackend;
 
 /// Przechowuje sesję logowania w sejfie systemu:
 /// Android Keystore, iOS/macOS Keychain, Windows (szyfrowanie DPAPI).
@@ -12,11 +13,6 @@ class SecureSessionStorage extends LocalStorage {
 
   static const _key = 'synx_supabase_session';
   static const _storage = FlutterSecureStorage();
-
-  Future<File> _fallbackFile() async {
-    final dir = await getApplicationSupportDirectory();
-    return File('${dir.path}${Platform.pathSeparator}.synx_session');
-  }
 
   @override
   Future<void> initialize() async {}
@@ -31,8 +27,7 @@ class SecureSessionStorage extends LocalStorage {
       if (v != null) return v;
     } catch (_) {}
     try {
-      final f = await _fallbackFile();
-      if (await f.exists()) return await f.readAsString();
+      return await readSessionFallback();
     } catch (_) {}
     return null;
   }
@@ -41,12 +36,10 @@ class SecureSessionStorage extends LocalStorage {
   Future<void> persistSession(String persistSessionString) async {
     try {
       await _storage.write(key: _key, value: persistSessionString);
-      final f = await _fallbackFile();
-      if (await f.exists()) await f.delete();
+      await writeSessionFallback(null);
       return;
     } catch (_) {}
-    final f = await _fallbackFile();
-    await f.writeAsString(persistSessionString, flush: true);
+    await writeSessionFallback(persistSessionString);
   }
 
   @override
@@ -55,44 +48,7 @@ class SecureSessionStorage extends LocalStorage {
       await _storage.delete(key: _key);
     } catch (_) {}
     try {
-      final f = await _fallbackFile();
-      if (await f.exists()) await f.delete();
+      await writeSessionFallback(null);
     } catch (_) {}
-  }
-}
-
-/// Stały identyfikator tego urządzenia (do listy zalogowanych urządzeń).
-Future<String> deviceId(String Function() generate) async {
-  final dir = await getApplicationSupportDirectory();
-  final f = File('${dir.path}${Platform.pathSeparator}.synx_device');
-  if (await f.exists()) {
-    final v = (await f.readAsString()).trim();
-    if (v.length == 36) return v;
-  }
-  final id = generate();
-  await f.writeAsString(id, flush: true);
-  return id;
-}
-
-String currentPlatform() {
-  if (Platform.isAndroid) return 'android';
-  if (Platform.isIOS) return 'ios';
-  if (Platform.isWindows) return 'windows';
-  if (Platform.isMacOS) return 'macos';
-  return 'web';
-}
-
-String currentDeviceName() {
-  switch (currentPlatform()) {
-    case 'android':
-      return 'Telefon z Androidem';
-    case 'ios':
-      return 'iPhone / iPad';
-    case 'windows':
-      return 'Komputer z Windows (${Platform.localHostname})';
-    case 'macos':
-      return 'Mac (${Platform.localHostname})';
-    default:
-      return 'Urządzenie';
   }
 }

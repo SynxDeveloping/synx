@@ -1,12 +1,14 @@
 """Dostosowuje projekty platform wygenerowane przez `flutter create` do SYNX.
 Uruchamiany automatycznie w GitHub Actions (i można go uruchomić ręcznie):
 
-    flutter create --platforms=android,ios,windows,macos --org pl.synx --project-name synx .
+    flutter create --platforms=android,ios,windows,macos,web --org pl.synx --project-name synx .
     python3 tool/prepare_platforms.py
 
 Ustawia: nazwę "SYNX", uprawnienie do internetu (Android), minimalną wersję
 Androida, podpisywanie wersji produkcyjnej z pliku key.properties,
-tytuł i rozmiar okna oraz dane wydawcy (Windows), sieć i sejf (macOS)."""
+tytuł i rozmiar okna oraz dane wydawcy (Windows), sieć i sejf (macOS),
+nazwę, kolory i tryb „aplikacji na ekranie początkowym” (wersja w przeglądarce)."""
+import json
 import os
 import re
 import sys
@@ -173,4 +175,50 @@ def mac_appinfo(s):
 
 
 edit('macos/Runner/Configs/AppInfo.xcconfig', mac_appinfo, required=False)
+# ------------------------------------------------------------------- Przeglądarka (iPhone / każdy komputer)
+
+
+def web_index(s):
+    s = re.sub(r'<html[^>]*>', '<html lang="pl">', s, count=1)
+    s = re.sub(r'<title>.*?</title>', '<title>SYNX</title>', s, count=1, flags=re.S)
+    s = re.sub(r'<meta name="description" content="[^"]*">',
+               '<meta name="description" content="SYNX — system zarządzania firmą">', s)
+    s = re.sub(r'<meta name="apple-mobile-web-app-title" content="[^"]*">',
+               '<meta name="apple-mobile-web-app-title" content="SYNX">', s)
+    s = re.sub(r'<meta name="apple-mobile-web-app-status-bar-style" content="[^"]*">',
+               '<meta name="apple-mobile-web-app-status-bar-style" content="black">', s)
+    extra = []
+    if 'name="viewport"' not in s:
+        extra.append('<meta name="viewport" content="width=device-width, initial-scale=1.0">')
+    if 'name="theme-color"' not in s:
+        extra.append('<meta name="theme-color" content="#0B0B0B">')
+    if 'apple-mobile-web-app-capable' not in s:
+        extra.append('<meta name="apple-mobile-web-app-capable" content="yes">')
+    if 'name="mobile-web-app-capable"' not in s:
+        extra.append('<meta name="mobile-web-app-capable" content="yes">')
+    if 'synx-bg' not in s:
+        extra.append('<style id="synx-bg">html,body{background:#0B0B0B;}</style>')
+    if extra:
+        s = s.replace('</head>', '  ' + '\n  '.join(extra) + '\n</head>', 1)
+    return s
+
+
+def web_manifest(s):
+    data = json.loads(s)
+    data.update({
+        'name': 'SYNX',
+        'short_name': 'SYNX',
+        'description': 'SYNX — system zarządzania firmą',
+        'start_url': '.',
+        'display': 'standalone',
+        'background_color': '#0B0B0B',
+        'theme_color': '#0B0B0B',
+        'orientation': 'any',
+        'lang': 'pl',
+    })
+    return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
+
+
+edit('web/index.html', web_index, required=False)
+edit('web/manifest.json', web_manifest, required=False)
 print('Gotowe.')
