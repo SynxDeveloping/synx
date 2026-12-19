@@ -6,6 +6,7 @@ import '../../core/data/repository.dart';
 import '../../core/theme/synx_colors.dart';
 import '../../core/utils/dates.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/pickers.dart';
 import '../../shared/widgets/premium.dart';
 
 /// Ewidencja godzin: miesiąc, dni, suma. Właściciel / administrator widzi cały zespół.
@@ -97,9 +98,9 @@ class _TimesheetPageState extends State<TimesheetPage> {
             ),
         ],
       ),
-      floatingActionButton: repo.canWrite
+      floatingActionButton: repo.canManage
           ? FloatingActionButton.extended(
-              onPressed: () => showTimeEntryEditor(context),
+              onPressed: () => showTimeEntryEditor(context, forUserId: _person == _everyone ? null : _person),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Dodaj ręcznie'),
             )
@@ -164,7 +165,7 @@ class _TimesheetPageState extends State<TimesheetPage> {
             const EmptyState(
               icon: Icons.timer_off_outlined,
               title: 'Brak godzin w tym miesiącu',
-              message: 'Kliknij „Zaczynam” na ekranie głównym albo dodaj wpis ręcznie.',
+              message: 'Godziny liczą się po kliknięciu „Zaczynam” na ekranie głównym.',
               compact: true,
             ),
           for (final day in days) ...[
@@ -223,8 +224,9 @@ class _EntryTile extends StatelessWidget {
 }
 
 /// Dodanie lub poprawka wpisu czasu pracy.
-Future<void> showTimeEntryEditor(BuildContext context, {TimeEntry? entry}) async {
+Future<void> showTimeEntryEditor(BuildContext context, {TimeEntry? entry, String? forUserId}) async {
   final repo = context.repoRead;
+  var person = entry?.userId ?? forUserId ?? repo.userId;
   final now = DateTime.now();
   var day = Dates.dayStart(entry?.startedAt ?? now);
   var start = TimeOfDay.fromDateTime(entry?.startedAt ?? DateTime(now.year, now.month, now.day, 8));
@@ -248,6 +250,18 @@ Future<void> showTimeEntryEditor(BuildContext context, {TimeEntry? entry}) async
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  PickerField(
+                    label: 'Pracownik',
+                    icon: Icons.person_outline_rounded,
+                    value: repo.memberName(person),
+                    onTap: entry != null
+                        ? () {}
+                        : () async {
+                            final id = await pickMember(ctx, person);
+                            if (id != null && id.isNotEmpty) setS(() => person = id);
+                          },
+                  ),
+                  const SizedBox(height: 12),
                   PickerField(
                     label: 'Dzień',
                     icon: Icons.calendar_today_outlined,
@@ -346,7 +360,10 @@ Future<void> showTimeEntryEditor(BuildContext context, {TimeEntry? entry}) async
   final s = DateTime(day.year, day.month, day.day, start.hour, start.minute);
   var e = DateTime(day.year, day.month, day.day, end.hour, end.minute);
   if (!e.isAfter(s)) e = e.add(const Duration(days: 1));
-  if (guardedSync(context, () => repo.saveTimeEntry(id: entry?.id, start: s, end: e, taskId: taskId, note: note.text))) {
+  if (guardedSync(
+    context,
+    () => repo.saveTimeEntry(id: entry?.id, forUserId: person, start: s, end: e, taskId: taskId, note: note.text),
+  )) {
     showSnack(context, 'Zapisano ${formatDuration(e.difference(s))}');
   }
 }

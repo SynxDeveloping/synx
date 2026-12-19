@@ -260,36 +260,52 @@ end $$;
 reset role;
 \echo 'TESTY KOMENTARZY ZALICZONE'
 
--- Ewidencja czasu pracy (migracja 12)
+-- Ewidencja czasu pracy (migracje 12–13)
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
 do $$
 declare ws uuid := (select id from public.workspaces where is_main);
 begin
-  insert into public.time_entries (workspace_id, started_at) values (ws, now() - interval '2 hours');
+  -- Start licznika: czas podany przez telefon jest zastępowany czasem serwera
+  insert into public.time_entries (workspace_id, started_at) values (ws, now() - interval '5 hours');
+  assert (select started_at from public.time_entries where ended_at is null) = now(), 'start = czas serwera';
   begin
     insert into public.time_entries (workspace_id, started_at) values (ws, now());
     raise exception 'FAIL: dwa liczniki naraz';
   exception when unique_violation then null;
   end;
-  update public.time_entries set ended_at = now() where ended_at is null;
-  insert into public.time_entries (workspace_id, started_at, ended_at, note)
-  values (ws, now() - interval '1 day 8 hours', now() - interval '1 day', 'Montaż');
+  -- Ręczny wpis pracownika zamienia się w zwykły start (bez końca) — i tu blokuje go unikalność
   begin
-    insert into public.time_entries (workspace_id, user_id, started_at, ended_at)
-    values (ws, '00000000-0000-0000-0000-00000000000a', now() - interval '1 hour', now());
-    raise exception 'FAIL: wpis za kogoś innego';
+    insert into public.time_entries (workspace_id, started_at, ended_at) values (ws, now() - interval '9 hours', now());
+    raise exception 'FAIL: ręczny wpis pracownika';
+  exception when unique_violation then null;
+  end;
+  begin
+    update public.time_entries set started_at = now() - interval '8 hours' where ended_at is null;
+    raise exception 'FAIL: pracownik przesunął start';
+  exception when insufficient_privilege then null;
+  end;
+  update public.time_entries set ended_at = now() + interval '3 hours' where ended_at is null;
+  assert (select ended_at from public.time_entries limit 1) = now(), 'koniec = czas serwera';
+  begin
+    update public.time_entries set ended_at = now() + interval '1 hour';
+    raise exception 'FAIL: poprawka zakończonego wpisu';
   exception when insufficient_privilege then null;
   end;
   begin
-    insert into public.time_entries (workspace_id, started_at, ended_at) values (ws, now(), now() - interval '1 hour');
-    raise exception 'FAIL: koniec przed początkiem';
-  exception when check_violation then null;
+    update public.time_entries set deleted_at = now();
+    raise exception 'FAIL: pracownik usunął godziny';
+  exception when insufficient_privilege then null;
   end;
-  assert (select count(*) from public.time_entries) = 2, 'pracownik widzi swoje 2 wpisy';
+  begin
+    insert into public.time_entries (workspace_id, user_id, started_at) values (ws, '00000000-0000-0000-0000-00000000000a', now());
+    raise exception 'FAIL: wpis za kogoś innego';
+  exception when insufficient_privilege then null;
+  end;
+  assert (select count(*) from public.time_entries) = 1, 'pracownik widzi swoje wpisy';
 end $$;
 reset role;
--- Inny pracownik nie widzi cudzych godzin, właściciel widzi wszystkie
+-- Inny pracownik nie widzi cudzych godzin
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000d2', 'piotr.t@synx.test', '{"first_name":"Piotr","last_name":"T"}');
 update public.workspace_members set approved = true where user_id = '00000000-0000-0000-0000-0000000000d2';
@@ -297,20 +313,32 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
 do $$ begin
   assert (select count(*) from public.time_entries) = 0, 'pracownik nie widzi cudzych godzin';
-  update public.time_entries set note = 'x';
-  assert not exists (select 1 from public.time_entries where note = 'x');
 end $$;
 reset role;
+-- Właściciel: widzi, dodaje za pracownika, poprawia, usuwa
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-do $$ begin
-  assert (select count(*) from public.time_entries) = 2, 'właściciel widzi godziny zespołu';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main);
+begin
+  assert (select count(*) from public.time_entries) = 1, 'właściciel widzi godziny zespołu';
+  insert into public.time_entries (workspace_id, user_id, started_at, ended_at, note)
+  values (ws, '00000000-0000-0000-0000-0000000000d1', now() - interval '1 day 8 hours', now() - interval '1 day', 'Dopisane przez szefa');
+  assert (select ended_at - started_at from public.time_entries where note = 'Dopisane przez szefa') = interval '8 hours';
+  update public.time_entries set ended_at = started_at + interval '7 hours' where note = 'Dopisane przez szefa';
+  update public.time_entries set deleted_at = now() where note = 'Dopisane przez szefa';
   begin
     update public.time_entries set user_id = auth.uid();
     raise exception 'FAIL: przepisanie godzin';
   exception when insufficient_privilege then null;
   end;
-  raise notice 'OK: ewidencja czasu pracy';
+  begin
+    insert into public.time_entries (workspace_id, user_id, started_at, ended_at)
+    values (ws, '00000000-0000-0000-0000-0000000000e9', now() - interval '1 hour', now());
+    raise exception 'FAIL: wpis dla obcej osoby';
+  exception when check_violation or foreign_key_violation then null;
+  end;
+  raise notice 'OK: ewidencja czasu pracy — poprawki tylko właściciel / administrator';
 end $$;
 reset role;
 \echo 'TESTY CZASU PRACY ZALICZONE'

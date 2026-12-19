@@ -827,19 +827,24 @@ class Repository extends ChangeNotifier {
     _patch('time_entries', running.id, {'ended_at': end.toUtc().toIso8601String()});
   }
 
-  bool canEditTime(TimeEntry e) => (e.userId == userId && canWrite) || canManage;
+  /// Dodawanie ręczne, poprawki i usuwanie godzin — tylko właściciel / administrator.
+  bool canEditTime(TimeEntry e) => canManage;
 
   /// Dodanie / poprawka wpisu ręcznie.
-  void saveTimeEntry({String? id, required DateTime start, required DateTime end, String? taskId, String? note}) {
-    _requireWrite();
+  void saveTimeEntry({
+    String? id,
+    String? forUserId,
+    required DateTime start,
+    required DateTime end,
+    String? taskId,
+    String? note,
+  }) {
+    if (!canManage) throw const SynxException('Godziny poprawia właściciel lub administrator.');
     if (!end.isAfter(start)) throw const SynxException('Koniec musi być po początku.');
     if (end.difference(start) > const Duration(hours: 24)) {
       throw const SynxException('Jeden wpis może trwać najwyżej 24 godziny.');
     }
     final existing = id == null ? null : store.row('time_entries', id);
-    if (existing != null && !canEditTime(TimeEntry.fromJson(existing))) {
-      throw const SynxException('Możesz poprawiać tylko swoje godziny.');
-    }
     final fields = {
       'task_id': taskId,
       'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
@@ -853,7 +858,7 @@ class Repository extends ChangeNotifier {
       _save('time_entries', {
         'id': newId(),
         'workspace_id': workspaceId,
-        'user_id': userId,
+        'user_id': forUserId ?? userId,
         ...fields,
         'created_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -861,7 +866,7 @@ class Repository extends ChangeNotifier {
   }
 
   void deleteTimeEntry(TimeEntry e) {
-    if (!canEditTime(e)) throw const SynxException('Możesz usuwać tylko swoje godziny.');
+    if (!canEditTime(e)) throw const SynxException('Godziny usuwa właściciel lub administrator.');
     _patch('time_entries', e.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
   }
 
