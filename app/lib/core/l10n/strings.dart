@@ -136,15 +136,17 @@ class AppStrings {
     ProjectStatus.cancelled => 'Anulowany',
   };
 
+  String get coOwner => 'Współwłaściciel';
+
   String role(WorkspaceRole r) => switch (r) {
     WorkspaceRole.owner => 'Właściciel',
     WorkspaceRole.admin => 'Administrator',
-    WorkspaceRole.member => 'Członek',
+    WorkspaceRole.member => 'Pracownik',
     WorkspaceRole.viewer => 'Obserwator',
   };
 
   String roleDescription(WorkspaceRole r) => switch (r) {
-    WorkspaceRole.owner => 'Pełny dostęp, w tym usunięcie firmy',
+    WorkspaceRole.owner => 'Pełny dostęp do firmy',
     WorkspaceRole.admin => 'Zarządza zespołem, modułami i danymi',
     WorkspaceRole.member => 'Dodaje i edytuje zadania, projekty, notatki',
     WorkspaceRole.viewer => 'Tylko przegląda dane',

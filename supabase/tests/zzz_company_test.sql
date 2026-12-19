@@ -148,3 +148,28 @@ begin
   raise notice 'OK: zadanie od–do zapisane, odwrotny zakres odrzucony';
 end $$;
 \echo 'TESTY ZADAŃ OD–DO ZALICZONE'
+
+-- Właściciel / współwłaściciel (migracja 7) — jak w panelu Supabase (bez zalogowanego użytkownika)
+reset request.jwt.claim.sub;
+do $$ begin
+  assert public.set_founder('nowy@synx.test') like 'OK:%';
+  assert (select owner_id from public.workspaces where is_main) = '00000000-0000-0000-0000-0000000000c1';
+  perform public.set_founder('alan@synx.test');
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin
+  begin
+    update public.workspaces set owner_id = auth.uid() where is_main;
+    raise exception 'FAIL: współwłaściciel przejął firmę';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_founder('nowy@synx.test');
+    raise exception 'FAIL: wywołał set_founder';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'OK: współwłaściciel nie przejmie roli Właściciela';
+end $$;
+reset role;
+\echo 'TESTY WŁAŚCICIELA ZALICZONE'

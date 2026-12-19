@@ -9,6 +9,7 @@ import '../sync/local_store.dart';
 import '../sync/sync_service.dart';
 import '../utils/dates.dart';
 import '../utils/ids.dart';
+import '../l10n/strings.dart';
 import 'models.dart';
 
 /// Błąd pokazywany użytkownikowi (np. brak uprawnień, brak internetu).
@@ -127,6 +128,16 @@ class Repository extends ChangeNotifier {
   bool get canWrite => myRole.canWrite;
   bool get canManage => myRole.canManage;
   bool get isOwner => myRole == WorkspaceRole.owner;
+
+  /// Nazwa roli do wyświetlenia. Właściciel, który założył firmę, to
+  /// „Właściciel”; pozostali z tą rolą to „Współwłaściciel”.
+  String roleLabel(String userId, WorkspaceRole role) {
+    if (role != WorkspaceRole.owner) return S.t.role(role);
+    final founder = workspace?.ownerId;
+    return founder == null || founder.isEmpty || founder == userId ? S.t.role(role) : S.t.coOwner;
+  }
+
+  String get myRoleLabel => roleLabel(userId, myRole);
 
   String memberName(String? id) {
     if (id == null) return '';
@@ -358,8 +369,7 @@ class Repository extends ChangeNotifier {
   // Widoki zadań
   List<Task> get tasksToday {
     final now = DateTime.now();
-    return tasks.where((t) => !t.isDone && t.coversDay(now) && !t.dueAt!.isBefore(Dates.dayStart(now))).toList()
-      ..sort(_byDue);
+    return tasks.where((t) => !t.isDone && t.coversDay(now) && !t.dueAt!.isBefore(Dates.dayStart(now))).toList()..sort(_byDue);
   }
 
   List<Task> get overdueTasks {

@@ -459,7 +459,7 @@ class _WorkspaceSwitcher extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(name, style: context.text.labelLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text(S.t.role(repo.myRole), style: context.text.labelSmall?.copyWith(color: p.textMuted)),
+                    Text(repo.myRoleLabel, style: context.text.labelSmall?.copyWith(color: p.textMuted)),
                   ],
                 ),
               ),

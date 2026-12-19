@@ -79,7 +79,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 Text(repo.me.name, style: context.text.titleMedium),
                 Text(repo.email, style: context.text.bodySmall?.copyWith(color: p.textMuted)),
                 Text(
-                  '${repo.workspace?.name ?? ''} · ${S.t.role(repo.myRole)}',
+                  '${repo.workspace?.name ?? ''} · ${repo.myRoleLabel}',
                   style: context.text.labelSmall?.copyWith(color: p.gold),
                 ),
               ],
@@ -236,7 +236,7 @@ class _ProfileSection extends StatelessWidget {
         const SizedBox(height: 24),
         row(Icons.person_outline_rounded, S.t.fullName, repo.me.fullName ?? '—'),
         row(Icons.badge_outlined, 'Stanowisko', (job?.isNotEmpty ?? false) ? job! : '—'),
-        row(Icons.shield_outlined, 'Rola', S.t.role(repo.myRole)),
+        row(Icons.shield_outlined, 'Rola', repo.myRoleLabel),
         row(Icons.alternate_email_rounded, S.t.email, repo.email),
         const SizedBox(height: 12),
         _Hint(
@@ -568,7 +568,7 @@ class _CompanySection extends StatelessWidget {
           child: ListTile(
             leading: Icon(Icons.business_rounded, color: p.gold),
             title: Text(ws?.name ?? '—'),
-            subtitle: Text('Twoja rola: ${S.t.role(repo.myRole)}'),
+            subtitle: Text('Twoja rola: ${repo.myRoleLabel}'),
             trailing: repo.canManage
                 ? IconButton(
                     tooltip: 'Zmień nazwę',
@@ -755,7 +755,7 @@ class _TeamSection extends StatelessWidget {
           repo.canManage
               ? 'Nowe osoby rejestrują się samym e-mailem i hasłem. Dostęp do danych dostają dopiero, '
                     'gdy nadasz im imię, nazwisko i stanowisko.'
-              : 'Role: właściciel i administrator zarządzają zespołem, członkowie pracują na danych, obserwatorzy tylko przeglądają.',
+              : 'Role: właściciel, współwłaściciel i administrator zarządzają zespołem, pracownicy pracują na danych, obserwatorzy tylko przeglądają.',
         ),
         if (pending.isNotEmpty) ...[
           Row(
@@ -807,7 +807,7 @@ class _TeamSection extends StatelessWidget {
               subtitle: Text(
                 [
                   if (m.jobTitle != null) m.jobTitle!,
-                  S.t.role(m.role),
+                  repo.roleLabel(m.userId, m.role),
                   if (repo.canManage && m.email != null) m.email!,
                 ].join(' · '),
                 style: context.text.bodySmall?.copyWith(color: p.textMuted),
@@ -815,7 +815,7 @@ class _TeamSection extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (m.role == WorkspaceRole.owner) const Pill(label: 'Właściciel', color: SynxColors.gold),
+                  if (m.role == WorkspaceRole.owner) Pill(label: repo.roleLabel(m.userId, m.role), color: SynxColors.gold),
                   if ((repo.canManage && (m.role != WorkspaceRole.owner || repo.isOwner)) ||
                       (m.userId == repo.userId && m.role != WorkspaceRole.owner))
                     PopupMenuButton<String>(

@@ -102,7 +102,7 @@ void runLogicCases(TestFn test, EqFn eq) {
     eq(only.toJson().containsKey('start_at'), false);
     eq(only.coversDay(DateTime(2026, 1, 15, 12)), true);
     eq(only.coversDay(DateTime(2026, 1, 14)), false);
-    eq(Task(id: 'c', workspaceId: 'w', title: 'x').coversDay(DateTime(2026, 1, 1)), false);
+    eq(const Task(id: 'c', workspaceId: 'w', title: 'x').coversDay(DateTime(2026, 1, 1)), false);
   });
 
   test('Project: daty bez godziny i nieznane wartości', () async {

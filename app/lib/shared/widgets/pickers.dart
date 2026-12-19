@@ -160,7 +160,7 @@ Future<String?> pickMember(BuildContext context, String? current) {
           m.userId,
           m.userId == repo.userId ? '${m.name} (Ty)' : m.name,
           leading: Avatar(m.name, size: 30),
-          subtitle: S.t.role(m.role),
+          subtitle: repo.roleLabel(m.userId, m.role),
         ),
     ],
   );
