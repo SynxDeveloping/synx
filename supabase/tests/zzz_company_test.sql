@@ -259,3 +259,58 @@ do $$ begin
 end $$;
 reset role;
 \echo 'TESTY KOMENTARZY ZALICZONE'
+
+-- Ewidencja czasu pracy (migracja 12)
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main);
+begin
+  insert into public.time_entries (workspace_id, started_at) values (ws, now() - interval '2 hours');
+  begin
+    insert into public.time_entries (workspace_id, started_at) values (ws, now());
+    raise exception 'FAIL: dwa liczniki naraz';
+  exception when unique_violation then null;
+  end;
+  update public.time_entries set ended_at = now() where ended_at is null;
+  insert into public.time_entries (workspace_id, started_at, ended_at, note)
+  values (ws, now() - interval '1 day 8 hours', now() - interval '1 day', 'Montaż');
+  begin
+    insert into public.time_entries (workspace_id, user_id, started_at, ended_at)
+    values (ws, '00000000-0000-0000-0000-00000000000a', now() - interval '1 hour', now());
+    raise exception 'FAIL: wpis za kogoś innego';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.time_entries (workspace_id, started_at, ended_at) values (ws, now(), now() - interval '1 hour');
+    raise exception 'FAIL: koniec przed początkiem';
+  exception when check_violation then null;
+  end;
+  assert (select count(*) from public.time_entries) = 2, 'pracownik widzi swoje 2 wpisy';
+end $$;
+reset role;
+-- Inny pracownik nie widzi cudzych godzin, właściciel widzi wszystkie
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000d2', 'piotr.t@synx.test', '{"first_name":"Piotr","last_name":"T"}');
+update public.workspace_members set approved = true where user_id = '00000000-0000-0000-0000-0000000000d2';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+do $$ begin
+  assert (select count(*) from public.time_entries) = 0, 'pracownik nie widzi cudzych godzin';
+  update public.time_entries set note = 'x';
+  assert not exists (select 1 from public.time_entries where note = 'x');
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  assert (select count(*) from public.time_entries) = 2, 'właściciel widzi godziny zespołu';
+  begin
+    update public.time_entries set user_id = auth.uid();
+    raise exception 'FAIL: przepisanie godzin';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'OK: ewidencja czasu pracy';
+end $$;
+reset role;
+\echo 'TESTY CZASU PRACY ZALICZONE'

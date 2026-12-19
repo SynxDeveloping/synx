@@ -769,6 +769,102 @@ class Repository extends ChangeNotifier {
     });
   }
 
+  // ---------------------------------------------------------------------
+  // Czas pracy
+  // ---------------------------------------------------------------------
+
+  /// Wpisy widoczne dla mnie (moje; właściciel / administrator — całego zespołu).
+  List<TimeEntry> get timeEntries => _cached('time', () {
+    final ws = workspaceId;
+    return _parse('time_entries', TimeEntry.fromJson).where((e) => e.workspaceId == ws && !e.isDeleted).toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  });
+
+  TimeEntry? get runningEntry {
+    for (final e in timeEntries) {
+      if (e.userId == userId && e.isRunning) return e;
+    }
+    return null;
+  }
+
+  List<TimeEntry> timeEntriesFor({String? userId, String? taskId, DateTime? from, DateTime? to}) => timeEntries
+      .where(
+        (e) =>
+            (userId == null || e.userId == userId) &&
+            (taskId == null || e.taskId == taskId) &&
+            (from == null || (e.endedAt ?? DateTime.now()).isAfter(from)) &&
+            (to == null || e.startedAt.isBefore(to)),
+      )
+      .toList();
+
+  Duration timeOnTask(String taskId) => timeEntriesFor(taskId: taskId).fold(Duration.zero, (sum, e) => sum + e.duration());
+
+  /// Start pracy. Trwający licznik (np. przy innym zadaniu) zostaje zakończony.
+  void startWork({String? taskId, String? note}) {
+    _requireWrite();
+    final now = DateTime.now();
+    final running = runningEntry;
+    if (running != null) stopWork(at: now);
+    _save('time_entries', {
+      'id': newId(),
+      'workspace_id': workspaceId,
+      'user_id': userId,
+      'task_id': taskId,
+      'note': note,
+      'started_at': now.toUtc().toIso8601String(),
+      'ended_at': null,
+      'created_at': now.toUtc().toIso8601String(),
+    });
+  }
+
+  void stopWork({DateTime? at}) {
+    final running = runningEntry;
+    if (running == null) return;
+    var end = at ?? DateTime.now();
+    // Licznik zapomniany na noc — maksymalnie 24 h jednego wpisu
+    final limit = running.startedAt.add(const Duration(hours: 24));
+    if (end.isAfter(limit)) end = limit;
+    _patch('time_entries', running.id, {'ended_at': end.toUtc().toIso8601String()});
+  }
+
+  bool canEditTime(TimeEntry e) => (e.userId == userId && canWrite) || canManage;
+
+  /// Dodanie / poprawka wpisu ręcznie.
+  void saveTimeEntry({String? id, required DateTime start, required DateTime end, String? taskId, String? note}) {
+    _requireWrite();
+    if (!end.isAfter(start)) throw const SynxException('Koniec musi być po początku.');
+    if (end.difference(start) > const Duration(hours: 24)) {
+      throw const SynxException('Jeden wpis może trwać najwyżej 24 godziny.');
+    }
+    final existing = id == null ? null : store.row('time_entries', id);
+    if (existing != null && !canEditTime(TimeEntry.fromJson(existing))) {
+      throw const SynxException('Możesz poprawiać tylko swoje godziny.');
+    }
+    final fields = {
+      'task_id': taskId,
+      'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+      'started_at': start.toUtc().toIso8601String(),
+      'ended_at': end.toUtc().toIso8601String(),
+    };
+    if (existing != null) {
+      // Poprawka (także cudzego wpisu przez właściciela) — tylko aktualizacja
+      _patch('time_entries', id!, fields);
+    } else {
+      _save('time_entries', {
+        'id': newId(),
+        'workspace_id': workspaceId,
+        'user_id': userId,
+        ...fields,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+  }
+
+  void deleteTimeEntry(TimeEntry e) {
+    if (!canEditTime(e)) throw const SynxException('Możesz usuwać tylko swoje godziny.');
+    _patch('time_entries', e.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
   bool canDeleteComment(TaskComment c) => c.authorId == userId || canManage;
 
   void deleteComment(TaskComment c) {

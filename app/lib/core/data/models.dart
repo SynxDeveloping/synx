@@ -955,3 +955,70 @@ class TaskComment {
     deletedAt: _ts(j['deleted_at']),
   );
 }
+
+/// Wpis czasu pracy (od–do; bez końca = licznik trwa).
+class TimeEntry {
+  const TimeEntry({
+    required this.id,
+    required this.workspaceId,
+    required this.userId,
+    required this.startedAt,
+    this.endedAt,
+    this.taskId,
+    this.note,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String workspaceId;
+  final String userId;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  final String? taskId;
+  final String? note;
+  final DateTime? deletedAt;
+
+  bool get isRunning => endedAt == null;
+  bool get isDeleted => deletedAt != null;
+
+  Duration duration([DateTime? now]) {
+    final end = endedAt ?? now ?? DateTime.now();
+    final d = end.difference(startedAt);
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  /// Część czasu przypadająca na podany dzień (wpis przez północ liczy się do obu dni).
+  Duration durationOn(DateTime day, [DateTime? now]) {
+    final from = DateTime(day.year, day.month, day.day);
+    final to = from.add(const Duration(days: 1));
+    final end = endedAt ?? now ?? DateTime.now();
+    final s = startedAt.isAfter(from) ? startedAt : from;
+    final e = end.isBefore(to) ? end : to;
+    return e.isAfter(s) ? e.difference(s) : Duration.zero;
+  }
+
+  factory TimeEntry.fromJson(Json j) => TimeEntry(
+    id: j['id'] as String,
+    workspaceId: j['workspace_id'] as String,
+    userId: j['user_id'] as String,
+    startedAt: _ts(j['started_at']) ?? DateTime.now(),
+    endedAt: _ts(j['ended_at']),
+    taskId: _str(j['task_id']),
+    note: _str(j['note']),
+    deletedAt: _ts(j['deleted_at']),
+  );
+}
+
+/// „3 h 05 min”, „45 min”.
+String formatDuration(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes % 60;
+  if (h == 0) return '$m min';
+  return '$h h ${m.toString().padLeft(2, '0')} min';
+}
+
+/// Licznik: „01:05:09”.
+String formatClock(Duration d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+}

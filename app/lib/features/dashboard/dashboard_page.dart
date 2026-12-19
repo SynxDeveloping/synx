@@ -15,6 +15,7 @@ import '../notifications/notifications_page.dart';
 import '../search/search_page.dart';
 import '../shell/home_shell.dart';
 import '../tasks/task_tile.dart';
+import '../time/work_timer.dart';
 
 /// Główny ekran: co trzeba dziś zrobić i co dzieje się w firmie.
 class DashboardPage extends StatelessWidget {
@@ -55,6 +56,8 @@ class DashboardPage extends StatelessWidget {
                     FadeSlideIn(index: 1, child: _SummaryRow(repo: repo)),
                     const SizedBox(height: 16),
                     FadeSlideIn(index: 2, child: _QuickActions(repo: repo)),
+                    const SizedBox(height: 16),
+                    const FadeSlideIn(index: 3, child: WorkTimerCard()),
                     const SizedBox(height: 20),
                     if (wide)
                       Row(

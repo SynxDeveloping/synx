@@ -9,6 +9,7 @@ import '../../core/utils/dates.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/pickers.dart';
 import '../calendar/event_tile.dart';
+import '../time/work_timer.dart';
 import 'task_activity.dart';
 import '../navigation.dart';
 
@@ -371,6 +372,8 @@ class _TaskEditorState extends State<TaskEditor> {
           style: context.text.bodySmall?.copyWith(color: p.textMuted),
         ),
       for (final e in events) EventTile(event: e, showDate: true),
+      const SizedBox(height: 20),
+      TaskTimeRow(task: t),
       const SizedBox(height: 24),
       TaskAttachments(task: t),
       const SizedBox(height: 24),

@@ -105,6 +105,26 @@ void runLogicCases(TestFn test, EqFn eq) {
     eq(const Task(id: 'c', workspaceId: 'w', title: 'x').coversDay(DateTime(2026, 1, 1)), false);
   });
 
+  test('Czas pracy: suma, podział przez północ, formaty', () async {
+    final e = TimeEntry(
+      id: 'a',
+      workspaceId: 'w',
+      userId: 'u',
+      startedAt: DateTime(2026, 1, 12, 22),
+      endedAt: DateTime(2026, 1, 13, 6, 30),
+    );
+    eq(e.duration(), const Duration(hours: 8, minutes: 30));
+    eq(e.durationOn(DateTime(2026, 1, 12)), const Duration(hours: 2));
+    eq(e.durationOn(DateTime(2026, 1, 13)), const Duration(hours: 6, minutes: 30));
+    eq(e.durationOn(DateTime(2026, 1, 14)), Duration.zero);
+    final running = TimeEntry(id: 'b', workspaceId: 'w', userId: 'u', startedAt: DateTime(2026, 1, 12, 8));
+    eq(running.isRunning, true);
+    eq(running.duration(DateTime(2026, 1, 12, 9, 15)), const Duration(hours: 1, minutes: 15));
+    eq(formatDuration(const Duration(hours: 3, minutes: 5)), '3 h 05 min');
+    eq(formatDuration(const Duration(minutes: 45)), '45 min');
+    eq(formatClock(const Duration(hours: 1, minutes: 5, seconds: 9)), '01:05:09');
+  });
+
   test('Project: daty bez godziny i nieznane wartości', () async {
     final p = Project.fromJson({
       'id': 'p1',
