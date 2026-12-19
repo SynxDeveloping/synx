@@ -6,6 +6,8 @@ import '../../core/app_controller.dart';
 import '../../core/auth/secure_session_storage.dart';
 import '../../core/config/env.dart';
 import '../../core/data/models.dart';
+import '../../core/push/desktop_toast.dart';
+import '../../core/push/push_controller.dart';
 import '../../shared/widgets/premium.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/sync/sync_service.dart';
@@ -434,13 +436,105 @@ class _NotificationsSection extends StatelessWidget {
         sw('events', 'Nadchodzące wydarzenia', 'Godzinę przed Twoimi wydarzeniami', Icons.event_rounded),
         sw('projects', 'Zmiany w projektach', 'Gdy ktoś zmieni status projektu', Icons.folder_outlined),
         const SizedBox(height: 16),
-        const _Hint(
-          'Powiadomienia są widoczne w aplikacji (dzwonek). Powiadomienia push na ekranie blokady telefonu '
-          'zostaną włączone po podłączeniu Firebase (opisane w instrukcji).',
-        ),
+        const _PushTile(),
       ],
     );
   }
+}
+
+/// Powiadomienia na tym urządzeniu (także przy zamkniętej aplikacji).
+class _PushTile extends StatefulWidget {
+  const _PushTile();
+
+  @override
+  State<_PushTile> createState() => _PushTileState();
+}
+
+class _PushTileState extends State<_PushTile> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final push = AppScope.of(context).push;
+    final p = context.synx;
+    if (push == null) return const SizedBox.shrink();
+    final state = push.state;
+    final (icon, title, text) = switch (state) {
+      PushState.on => (Icons.notifications_active_rounded, 'Powiadomienia na tym urządzeniu: włączone', DesktopToastInfo.text),
+      PushState.off => (
+        Icons.notifications_off_outlined,
+        'Powiadomienia na tym urządzeniu: wyłączone',
+        'Włącz, aby dostawać powiadomienia także przy zamkniętej aplikacji.',
+      ),
+      PushState.denied => (
+        Icons.block_rounded,
+        'Powiadomienia zablokowane',
+        'Zezwól na powiadomienia dla SYNX w ustawieniach telefonu lub przeglądarki, a potem wróć tutaj.',
+      ),
+      PushState.needsHomeScreen => (
+        Icons.add_to_home_screen_rounded,
+        'Dodaj SYNX do ekranu początkowego',
+        'Na iPhonie powiadomienia działają tylko z ikony na ekranie: w Safari stuknij Udostępnij → '
+            '„Do ekranu początkowego”, otwórz SYNX z ikony i wróć tutaj.',
+      ),
+      PushState.notConfigured => (
+        Icons.cloud_off_rounded,
+        'Powiadomienia push jeszcze nieaktywne',
+        'Właściciel musi dokończyć konfigurację powiadomień. Do tego czasu widzisz je w aplikacji (dzwonek).',
+      ),
+      PushState.unsupported => (
+        Icons.notifications_none_rounded,
+        'To urządzenie nie obsługuje powiadomień push',
+        'Powiadomienia zobaczysz w aplikacji (dzwonek).',
+      ),
+    };
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: state == PushState.on ? p.gold : p.textMuted),
+                const SizedBox(width: 12),
+                Expanded(child: Text(title, style: context.text.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(text, style: context.text.bodySmall?.copyWith(color: p.textMuted)),
+            if (state == PushState.off) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        setState(() => _busy = true);
+                        final result = await push.enable();
+                        if (!mounted) return;
+                        setState(() => _busy = false);
+                        showSnack(
+                          this.context,
+                          result == PushState.on ? 'Powiadomienia włączone' : 'Nie udało się włączyć powiadomień',
+                          error: result != PushState.on,
+                        );
+                      },
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('Włącz powiadomienia'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+abstract final class DesktopToastInfo {
+  static String get text => DesktopToast.available
+      ? 'Powiadomienia pokazują się w rogu ekranu, gdy SYNX jest otwarty (także zminimalizowany).'
+      : 'Dostaniesz powiadomienie o nowych zadaniach, komentarzach i terminach — także przy zamkniętej aplikacji.';
 }
 
 // ---------------------------------------------------------------------

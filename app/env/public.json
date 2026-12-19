@@ -1,5 +1,10 @@
 {
   "SYNX_ENV": "prod",
   "SUPABASE_URL": "https://yaqzurziuppvhneixqcj.supabase.co",
-  "SUPABASE_ANON_KEY": "sb_publishable_Y5EJTwcCJ90Ja5TIoN2c7Q_JQsM-nFn"
+  "SUPABASE_ANON_KEY": "sb_publishable_Y5EJTwcCJ90Ja5TIoN2c7Q_JQsM-nFn",
+  "SYNX_VAPID_PUBLIC_KEY": "BN4hrg_vUXJz-8Wk6dT1KmOs1zF-9QQMAGHFMAhaivH0baHLVKt2BZd3Qu7Q-tbU9jkynOury4p6z2OosVdKCNU",
+  "FIREBASE_API_KEY": "",
+  "FIREBASE_APP_ID": "",
+  "FIREBASE_SENDER_ID": "",
+  "FIREBASE_PROJECT_ID": ""
 }

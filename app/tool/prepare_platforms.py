@@ -138,6 +138,15 @@ def info_plist(s):
 
 edit('ios/Runner/Info.plist', info_plist, required=False)
 
+
+def podfile(s):
+    # Firebase (powiadomienia) wymaga iOS 15
+    s = re.sub(r"^#?\s*platform :ios, '[\d.]+'", "platform :ios, '15.0'", s, flags=re.M)
+    return s
+
+
+edit('ios/Podfile', podfile, required=False)
+
 # ----------------------------------------------------------------- Windows
 
 

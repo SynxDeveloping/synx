@@ -925,6 +925,12 @@ class Repository extends ChangeNotifier {
 
   void removeDevice(Device d) => _delete('user_devices', d.id);
 
+  /// Token powiadomień push tego urządzenia (Firebase / subskrypcja Web Push).
+  void setPushToken(String deviceId, String? token) {
+    if (store.row('user_devices', deviceId)?['push_token'] == token) return;
+    _patch('user_devices', deviceId, {'push_token': token});
+  }
+
   // Aktualizacje
   String? config(String key) => store.row('app_config', key)?['value'] as String?;
 

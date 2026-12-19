@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth/secure_session_storage.dart';
 import 'config/env.dart';
 import 'data/repository.dart';
+import 'push/push_controller.dart';
 import 'sync/local_store.dart';
 import 'sync/sync_service.dart';
 import 'utils/ids.dart';
@@ -18,6 +19,10 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   AppStatus status = AppStatus.starting;
   String? startupError;
   Repository? repo;
+
+  /// Powiadomienia push na tym urządzeniu (po zalogowaniu).
+  PushController? push;
+  String? _deviceId;
   StreamSubscription<AuthState>? _authSub;
   String? _openedUserId;
 
@@ -88,7 +93,13 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(
       sync.start().then((_) async {
         final id = await deviceId(newId);
-        if (repo == r) r.registerDevice(id: id, platform: currentPlatform(), name: currentDeviceName());
+        if (repo != r) return;
+        _deviceId = id;
+        r.registerDevice(id: id, platform: currentPlatform(), name: currentDeviceName());
+        final p = PushController(r, id);
+        push = p;
+        p.addListener(notifyListeners);
+        await p.start();
       }),
     );
   }
@@ -97,6 +108,9 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     final r = repo;
     repo = null;
     _openedUserId = null;
+    push?.removeListener(notifyListeners);
+    push?.dispose();
+    push = null;
     if (r != null) {
       r.removeListener(notifyListeners);
       r.sync.dispose();
@@ -109,6 +123,13 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   /// Wylogowanie. `everywhere` — wylogowuje także wszystkie inne urządzenia.
   Future<void> signOut({bool everywhere = false, bool wipeLocal = true}) async {
     final r = repo;
+    final device = _deviceId;
+    if (device != null) {
+      // Wylogowane urządzenie nie dostaje już powiadomień
+      try {
+        await client.from('user_devices').update({'push_token': null}).eq('id', device);
+      } catch (_) {}
+    }
     if (r != null) {
       await r.store.flush();
       if (wipeLocal && !r.store.hasPending) await r.store.wipe();
