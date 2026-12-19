@@ -604,7 +604,7 @@ class _CompanySection extends StatelessWidget {
                   if (id != null) repo.setActiveWorkspace(id);
                 },
               ),
-            if (repo.isOwner)
+            if (repo.isOwner && repo.config('signup_mode') == 'own_workspace')
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_business_outlined),
                 label: const Text('Utwórz nową firmę'),

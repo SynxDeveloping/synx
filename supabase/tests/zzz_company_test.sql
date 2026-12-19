@@ -123,12 +123,16 @@ do $$ begin
   raise notice 'OK: make_owner nadaje właściciela w głównej firmie';
 end $$;
 
--- Nowy właściciel może tworzyć firmy
+-- Tryb jednej firmy: nawet właściciel nie tworzy nowych firm
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 do $$ begin
-  perform public.create_workspace('Druga firma Nowego');
-  raise notice 'OK: właściciel może utworzyć kolejną firmę';
+  begin
+    perform public.create_workspace('Druga firma Nowego');
+    raise exception 'FAIL: utworzono drugą firmę';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'OK: w trybie jednej firmy nie powstają nowe firmy';
 end $$;
 reset role;
 \echo 'TESTY TRYBU FIRMY ZALICZONE'
