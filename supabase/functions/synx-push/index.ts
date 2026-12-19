@@ -19,7 +19,21 @@ import {
 } from './push_crypto.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY') ?? '';
+const SERVICE_KEY = serviceKey();
+
+/** Klucz serwisowy: stary (service_role) albo nowy (sb_secret_…) — zależnie od projektu. */
+function serviceKey(): string {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (legacy) return legacy;
+  const single = Deno.env.get('SUPABASE_SECRET_KEY');
+  if (single) return single;
+  try {
+    const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    return all.default ?? Object.values(all)[0] ?? '';
+  } catch {
+    return '';
+  }
+}
 const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
 const VAPID_PRIVATE = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
 const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:kontakt@synx.app';
