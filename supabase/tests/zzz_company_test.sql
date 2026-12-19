@@ -132,3 +132,19 @@ do $$ begin
 end $$;
 reset role;
 \echo 'TESTY TRYBU FIRMY ZALICZONE'
+
+-- Zadanie od–do (migracja 6)
+do $$
+declare ws uuid := (select id from public.workspaces where is_main);
+begin
+  insert into public.tasks (workspace_id, title, start_at, due_at)
+  values (ws, 'Malowanie hali', '2026-01-12 08:00+01', '2026-01-15 17:00+01');
+  begin
+    insert into public.tasks (workspace_id, title, start_at, due_at)
+    values (ws, 'Zły zakres', '2026-01-15 08:00+01', '2026-01-12 17:00+01');
+    raise exception 'FAIL: „do” przed „od”';
+  exception when check_violation then null;
+  end;
+  raise notice 'OK: zadanie od–do zapisane, odwrotny zakres odrzucony';
+end $$;
+\echo 'TESTY ZADAŃ OD–DO ZALICZONE'

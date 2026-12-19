@@ -84,6 +84,27 @@ void runLogicCases(TestFn test, EqFn eq) {
     eq(back.copyWith(clearDue: true).dueAt, null);
   });
 
+  test('Task od–do: obejmuje dni zakresu, JSON bez „od” nie wysyła kolumny', () async {
+    final t = Task(
+      id: 'a',
+      workspaceId: 'w',
+      title: 'Malowanie',
+      startAt: DateTime(2026, 1, 12, 8),
+      dueAt: DateTime(2026, 1, 15, 17),
+    );
+    eq(t.coversDay(DateTime(2026, 1, 11)), false);
+    eq(t.coversDay(DateTime(2026, 1, 12)), true);
+    eq(t.coversDay(DateTime(2026, 1, 14, 23)), true);
+    eq(t.coversDay(DateTime(2026, 1, 15)), true);
+    eq(t.coversDay(DateTime(2026, 1, 16)), false);
+    eq(Task.fromJson(t.toJson()).startAt, DateTime(2026, 1, 12, 8));
+    final only = Task(id: 'b', workspaceId: 'w', title: 'x', dueAt: DateTime(2026, 1, 15));
+    eq(only.toJson().containsKey('start_at'), false);
+    eq(only.coversDay(DateTime(2026, 1, 15, 12)), true);
+    eq(only.coversDay(DateTime(2026, 1, 14)), false);
+    eq(Task(id: 'c', workspaceId: 'w', title: 'x').coversDay(DateTime(2026, 1, 1)), false);
+  });
+
   test('Project: daty bez godziny i nieznane wartości', () async {
     final p = Project.fromJson({
       'id': 'p1',

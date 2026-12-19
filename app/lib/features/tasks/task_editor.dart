@@ -29,7 +29,9 @@ class _TaskEditorState extends State<TaskEditor> {
   late final TextEditingController _desc;
   late TaskStatus _status;
   late Priority _priority;
+  DateTime? _start;
   DateTime? _due;
+  String? _dateError;
   String? _projectId;
   String? _categoryId;
   String? _assigneeId;
@@ -47,6 +49,7 @@ class _TaskEditorState extends State<TaskEditor> {
     _desc = TextEditingController(text: t?.description ?? '');
     _status = t?.status ?? widget.initialStatus ?? TaskStatus.todo;
     _priority = t?.priority ?? Priority.medium;
+    _start = t?.startAt;
     _due = t?.dueAt ?? widget.initialDue;
     _projectId = t?.projectId ?? widget.initialProjectId;
     _categoryId = t?.categoryId;
@@ -76,6 +79,14 @@ class _TaskEditorState extends State<TaskEditor> {
 
   void _save() {
     if (!(_form.currentState?.validate() ?? false)) return;
+    if (_start != null && _due != null && _due!.isBefore(_start!)) {
+      setState(() => _dateError = 'Termin „do” nie może być wcześniej niż „od”.');
+      return;
+    }
+    if (_start != null && _due == null) {
+      setState(() => _dateError = 'Ustaw też termin „do”.');
+      return;
+    }
     final repo = context.repoRead;
     final ok = guardedSync(context, () {
       final desc = _desc.text.trim().isEmpty ? null : _desc.text.trim();
@@ -84,6 +95,7 @@ class _TaskEditorState extends State<TaskEditor> {
         saved = repo.newTask(
           title: _title.text,
           description: desc,
+          startAt: _start,
           dueAt: _due,
           priority: _priority,
           status: _status,
@@ -102,6 +114,7 @@ class _TaskEditorState extends State<TaskEditor> {
             description: desc,
             status: _status,
             priority: _priority,
+            startAt: _start,
             dueAt: _due,
             projectId: _projectId,
             categoryId: _categoryId,
@@ -230,12 +243,35 @@ class _TaskEditorState extends State<TaskEditor> {
               ),
               const SizedBox(height: 18),
               DateTimeFields(
+                label: S.t.taskStart,
+                value: _start,
+                enabled: !readOnly,
+                onChanged: (d) => _touch(() {
+                  _start = d;
+                  _dateError = null;
+                  // „Do” nie może być przed „od” — przesuwamy je razem
+                  if (d != null && (_due == null || _due!.isBefore(d))) {
+                    _due = DateTime(d.year, d.month, d.day, _due?.hour ?? 17, _due?.minute ?? 0);
+                    if (_due!.isBefore(d)) _due = d;
+                  }
+                }),
+              ),
+              const SizedBox(height: 12),
+              DateTimeFields(
                 label: S.t.dueDate,
                 value: _due,
                 enabled: !readOnly,
-                onChanged: (d) => _touch(() => _due = d),
+                onChanged: (d) => _touch(() {
+                  _due = d;
+                  _dateError = null;
+                }),
                 quickChoices: true,
               ),
+              if (_dateError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 4),
+                  child: Text(_dateError!, style: context.text.bodySmall?.copyWith(color: SynxColors.danger)),
+                ),
               if (_due != null) ...[
                 const SizedBox(height: 12),
                 PickerField(

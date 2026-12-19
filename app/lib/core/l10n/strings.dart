@@ -65,7 +65,8 @@ class AppStrings {
   String get newTask => 'Nowe zadanie';
   String get taskTitle => 'Nazwa zadania';
   String get description => 'Opis';
-  String get dueDate => 'Termin';
+  String get dueDate => 'Do (termin)';
+  String get taskStart => 'Od (opcjonalnie)';
   String get priority => 'Priorytet';
   String get status => 'Status';
   String get category => 'Kategoria';
@@ -83,8 +84,8 @@ class AppStrings {
   // Kalendarz
   String get newEvent => 'Nowe wydarzenie';
   String get eventTitle => 'Nazwa wydarzenia';
-  String get start => 'Początek';
-  String get end => 'Koniec';
+  String get start => 'Od';
+  String get end => 'Do';
   String get allDay => 'Cały dzień';
   String get location => 'Miejsce';
   String get important => 'Ważne';

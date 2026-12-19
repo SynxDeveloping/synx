@@ -295,6 +295,7 @@ class Repository extends ChangeNotifier {
   Task newTask({
     required String title,
     String? description,
+    DateTime? startAt,
     DateTime? dueAt,
     Priority priority = Priority.medium,
     TaskStatus status = TaskStatus.todo,
@@ -311,6 +312,7 @@ class Repository extends ChangeNotifier {
         workspaceId: workspaceId!,
         title: title.trim(),
         description: description,
+        startAt: startAt,
         dueAt: dueAt,
         priority: priority,
         status: status,
@@ -356,7 +358,8 @@ class Repository extends ChangeNotifier {
   // Widoki zadań
   List<Task> get tasksToday {
     final now = DateTime.now();
-    return tasks.where((t) => !t.isDone && t.dueAt != null && Dates.sameDay(t.dueAt!, now)).toList()..sort(_byDue);
+    return tasks.where((t) => !t.isDone && t.coversDay(now) && !t.dueAt!.isBefore(Dates.dayStart(now))).toList()
+      ..sort(_byDue);
   }
 
   List<Task> get overdueTasks {

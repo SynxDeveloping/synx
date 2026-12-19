@@ -374,6 +374,7 @@ class Task {
     this.priority = Priority.medium,
     this.categoryId,
     this.assigneeId,
+    this.startAt,
     this.dueAt,
     this.completedAt,
     this.position = 0,
@@ -392,6 +393,11 @@ class Task {
   final Priority priority;
   final String? categoryId;
   final String? assigneeId;
+
+  /// Początek pracy („od”). Opcjonalny — bez niego zadanie ma tylko termin.
+  final DateTime? startAt;
+
+  /// Termin („do”).
   final DateTime? dueAt;
   final DateTime? completedAt;
   final double position;
@@ -405,6 +411,17 @@ class Task {
 
   bool isOverdue(DateTime now) => !isDone && dueAt != null && dueAt!.isBefore(now);
 
+  /// Czy zadanie (od–do) obejmuje ten dzień. Bez „od” — tylko dzień terminu.
+  bool coversDay(DateTime day) {
+    final due = dueAt;
+    if (due == null) return false;
+    final d = DateTime(day.year, day.month, day.day);
+    final s = startAt ?? due;
+    final from = DateTime(s.year, s.month, s.day);
+    final to = DateTime(due.year, due.month, due.day);
+    return !d.isBefore(from) && !d.isAfter(to);
+  }
+
   factory Task.fromJson(Json j) => Task(
     id: j['id'] as String,
     workspaceId: j['workspace_id'] as String,
@@ -415,6 +432,7 @@ class Task {
     priority: Priority.parse(j['priority']),
     categoryId: _str(j['category_id']),
     assigneeId: _str(j['assignee_id']),
+    startAt: _ts(j['start_at']),
     dueAt: _ts(j['due_at']),
     completedAt: _ts(j['completed_at']),
     position: _dbl(j['position']),
@@ -434,6 +452,8 @@ class Task {
     'priority': priority.db,
     'category_id': categoryId,
     'assignee_id': assigneeId,
+    // Wysyłane tylko gdy ustawione — starsza baza bez tej kolumny nadal działa.
+    if (startAt != null) 'start_at': _tsOut(startAt),
     'due_at': _tsOut(dueAt),
     'completed_at': _tsOut(completedAt),
     'position': position,
@@ -470,6 +490,7 @@ class Task {
       priority: priority ?? this.priority,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       assigneeId: clearAssignee ? null : (assigneeId ?? this.assigneeId),
+      startAt: clearDue ? null : startAt,
       dueAt: clearDue ? null : (dueAt ?? this.dueAt),
       completedAt: clearCompleted ? null : (completedAt ?? this.completedAt),
       position: position ?? this.position,

@@ -4,6 +4,7 @@ import '../../core/app_controller.dart';
 import '../../core/data/models.dart';
 import '../../core/theme/synx_colors.dart';
 import '../../core/theme/synx_theme.dart';
+import '../../core/utils/dates.dart';
 import '../../shared/widgets/common.dart';
 import '../navigation.dart';
 
@@ -25,6 +26,11 @@ class TaskTile extends StatelessWidget {
     final assignee = task.assigneeId == null ? null : repo.memberName(task.assigneeId);
 
     final meta = <Widget>[
+      if (task.startAt != null && task.dueAt != null && !Dates.sameDay(task.startAt!, task.dueAt!))
+        Text(
+          'od ${Dates.relative(task.startAt!, withTime: false)}',
+          style: context.text.labelSmall?.copyWith(color: context.synx.textMuted),
+        ),
       if (task.dueAt != null) DueLabel(task.dueAt!, done: task.isDone),
       if (task.priority.weight >= Priority.high.weight && !task.isDone) PriorityPill(task.priority),
       if (task.status == TaskStatus.inProgress)

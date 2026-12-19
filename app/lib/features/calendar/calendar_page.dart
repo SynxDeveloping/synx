@@ -280,8 +280,9 @@ class _MonthView extends StatelessWidget {
     final tasksByDay = <DateTime, int>{};
     for (final t in repo.tasks) {
       if (t.isDone || t.dueAt == null) continue;
-      final k = Dates.dayStart(t.dueAt!);
-      tasksByDay[k] = (tasksByDay[k] ?? 0) + 1;
+      for (final d in days) {
+        if (t.coversDay(d)) tasksByDay[d] = (tasksByDay[d] ?? 0) + 1;
+      }
     }
 
     return Column(
@@ -448,8 +449,7 @@ class _DayAgenda extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final events = repo.eventsOn(day);
-    final tasks = repo.tasks.where((t) => t.dueAt != null && Dates.sameDay(t.dueAt!, day)).toList()
-      ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    final tasks = repo.tasks.where((t) => t.coversDay(day)).toList()..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
     final content = <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
@@ -526,7 +526,7 @@ class _WeekAgenda extends StatelessWidget {
           ...() {
             final day = Dates.addDays(start, i);
             final ev = repo.eventsOn(day);
-            final tasks = repo.tasks.where((t) => !t.isDone && t.dueAt != null && Dates.sameDay(t.dueAt!, day)).toList();
+            final tasks = repo.tasks.where((t) => !t.isDone && t.coversDay(day)).toList();
             if (ev.isEmpty && tasks.isEmpty) {
               return [
                 Padding(
@@ -817,7 +817,7 @@ class _DayTimelineState extends State<_DayTimeline> {
     final repo = context.repo;
     final pad = pagePadding(context);
     final allDay = repo.eventsOn(day).where((e) => e.allDay).toList();
-    final tasks = repo.tasks.where((t) => t.dueAt != null && Dates.sameDay(t.dueAt!, day)).toList();
+    final tasks = repo.tasks.where((t) => t.coversDay(day)).toList();
     final initial = DateTime.now().hour >= 2 && Dates.isToday(day) ? (DateTime.now().hour - 1) * _hourHeight : _hourHeight * 7;
     return ContentWidth(
       max: 900,
