@@ -342,3 +342,38 @@ begin
 end $$;
 reset role;
 \echo 'TESTY CZASU PRACY ZALICZONE'
+
+-- Listy kontrolne i zadania powtarzalne (migracja 14)
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main); tid uuid; nid uuid;
+begin
+  insert into public.tasks (workspace_id, title, due_at, start_at, recurrence)
+  values (ws, 'Przegląd auta', '2026-01-09 16:00+01', '2026-01-09 08:00+01', 'weekdays') returning id into tid;  -- piątek
+  insert into public.task_checklist_items (workspace_id, task_id, title, position) values
+    (ws, tid, 'Olej', 1), (ws, tid, 'Opony', 2);
+  update public.task_checklist_items set done = true where task_id = tid and title = 'Olej';
+  assert (select done_by from public.task_checklist_items where title = 'Olej' and task_id = tid) = auth.uid(), 'kto odhaczył';
+
+  update public.tasks set status = 'done' where id = tid;
+  select recurrence_next_id into nid from public.tasks where id = tid;
+  assert nid is not null, 'powstało kolejne zadanie';
+  -- piątek + dzień roboczy = poniedziałek (bo zadanie dawno po terminie → najbliższy przyszły dzień roboczy)
+  assert extract(isodow from (select due_at from public.tasks where id = nid) at time zone 'Europe/Warsaw') between 1 and 5;
+  assert (select due_at - start_at from public.tasks where id = nid) = interval '8 hours', 'zachowane godziny';
+  assert (select status from public.tasks where id = nid) = 'todo';
+  assert (select count(*) from public.task_checklist_items where task_id = nid and not done) = 2, 'lista skopiowana i odznaczona';
+
+  -- Ponowne odhaczenie nie tworzy duplikatu
+  update public.tasks set status = 'todo' where id = tid;
+  update public.tasks set status = 'done' where id = tid;
+  assert (select count(*) from public.tasks where title = 'Przegląd auta') = 2, 'bez duplikatów';
+  raise notice 'OK: listy kontrolne i zadania powtarzalne';
+end $$;
+reset role;
+-- Obserwator nie odhacza
+do $$ begin
+  assert public.next_occurrence('2026-01-31 10:00+01', 'monthly') = '2026-02-28 10:00+01', 'miesiąc: koniec lutego';
+end $$;
+\echo 'TESTY LIST I POWTARZANIA ZALICZONE'

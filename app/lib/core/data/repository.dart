@@ -298,7 +298,14 @@ class Repository extends ChangeNotifier {
     var t = task;
     if (t.isDone && t.completedAt == null) t = t.copyWith(completedAt: DateTime.now());
     if (!t.isDone && t.completedAt != null) t = t.copyWith(clearCompleted: true);
+    final prev = store.row('tasks', t.id);
     _save('tasks', t.toJson());
+    // Pola wysyłane tylko gdy ustawione — wyczyszczenie trzeba wysłać osobno
+    final cleared = <String, dynamic>{
+      if (t.startAt == null && prev?['start_at'] != null) 'start_at': null,
+      if (t.recurrence == null && prev?['recurrence'] != null) 'recurrence': null,
+    };
+    if (cleared.isNotEmpty) _patch('tasks', t.id, cleared);
     if (tagIds != null) _setTags('task_tags', 'task_id', t.id, tagIds);
     return t;
   }
@@ -308,6 +315,7 @@ class Repository extends ChangeNotifier {
     String? description,
     DateTime? startAt,
     DateTime? dueAt,
+    String? recurrence,
     Priority priority = Priority.medium,
     TaskStatus status = TaskStatus.todo,
     String? projectId,
@@ -325,6 +333,7 @@ class Repository extends ChangeNotifier {
         description: description,
         startAt: startAt,
         dueAt: dueAt,
+        recurrence: recurrence,
         priority: priority,
         status: status,
         projectId: projectId,
@@ -868,6 +877,47 @@ class Repository extends ChangeNotifier {
   void deleteTimeEntry(TimeEntry e) {
     if (!canEditTime(e)) throw const SynxException('Godziny usuwa właściciel lub administrator.');
     _patch('time_entries', e.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  // ---------------------------------------------------------------------
+  // Lista kontrolna w zadaniu
+  // ---------------------------------------------------------------------
+
+  List<ChecklistItem> checklistFor(String taskId) => _cached('check:$taskId', () {
+    return _parse('task_checklist_items', ChecklistItem.fromJson).where((c) => c.taskId == taskId && c.deletedAt == null).toList()
+      ..sort((a, b) => a.position.compareTo(b.position));
+  });
+
+  void addChecklistItem(String taskId, String title) {
+    _requireWrite();
+    final text = title.trim();
+    if (text.isEmpty) return;
+    final items = checklistFor(taskId);
+    _save('task_checklist_items', {
+      'id': newId(),
+      'workspace_id': workspaceId,
+      'task_id': taskId,
+      'title': text.length > 300 ? text.substring(0, 300) : text,
+      'done': false,
+      'position': items.isEmpty ? 1.0 : items.last.position + 1,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  void toggleChecklistItem(ChecklistItem c) {
+    _requireWrite();
+    _patch('task_checklist_items', c.id, {'done': !c.done});
+  }
+
+  void renameChecklistItem(ChecklistItem c, String title) {
+    _requireWrite();
+    if (title.trim().isEmpty) return;
+    _patch('task_checklist_items', c.id, {'title': title.trim()});
+  }
+
+  void deleteChecklistItem(ChecklistItem c) {
+    _requireWrite();
+    _patch('task_checklist_items', c.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
   }
 
   bool canDeleteComment(TaskComment c) => c.authorId == userId || canManage;

@@ -675,28 +675,50 @@ class _DayColumn extends StatelessWidget {
     final repo = context.repo;
     final dayStart = Dates.dayStart(day);
     final dayEnd = Dates.dayEnd(day);
-    final events = repo.eventsOn(day).where((e) => !e.allDay).toList()..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    // Bloki: wydarzenia z godziną + zadania „od–do” w obrębie jednego dnia
+    final blocks = <_Block>[
+      for (final e in repo.eventsOn(day).where((e) => !e.allDay))
+        _Block(
+          id: 'e:${e.id}',
+          start: e.startsAt,
+          end: e.endsAt,
+          title: e.title,
+          color: eventColor(context, e),
+          onTap: () => openEventEditor(context, event: e),
+        ),
+      for (final t in repo.tasks.where((t) => t.hasTimeBlock && Dates.sameDay(t.startAt!, day)))
+        _Block(
+          id: 't:${t.id}',
+          start: t.startAt!,
+          end: t.dueAt!,
+          title: t.title,
+          color: t.isDone ? p.textMuted : p.gold,
+          onTap: () => openTaskEditor(context, task: t),
+          task: true,
+          done: t.isDone,
+        ),
+    ]..sort((a, b) => a.start.compareTo(b.start));
 
-    // Układ kolumn dla nakładających się wydarzeń
+    // Układ kolumn dla nakładających się bloków
     final columnOf = <String, int>{};
     final clusterWidth = <String, int>{};
-    var cluster = <CalendarEvent>[];
+    var cluster = <_Block>[];
     var clusterEnd = DateTime(0);
     void closeCluster() {
       final colEnds = <DateTime>[];
       for (final e in cluster) {
         var placed = false;
         for (var c = 0; c < colEnds.length; c++) {
-          if (!e.startsAt.isBefore(colEnds[c])) {
+          if (!e.start.isBefore(colEnds[c])) {
             columnOf[e.id] = c;
-            colEnds[c] = e.endsAt;
+            colEnds[c] = e.end;
             placed = true;
             break;
           }
         }
         if (!placed) {
           columnOf[e.id] = colEnds.length;
-          colEnds.add(e.endsAt);
+          colEnds.add(e.end);
         }
       }
       for (final e in cluster) {
@@ -705,10 +727,10 @@ class _DayColumn extends StatelessWidget {
       cluster = [];
     }
 
-    for (final e in events) {
-      if (cluster.isNotEmpty && !e.startsAt.isBefore(clusterEnd)) closeCluster();
+    for (final e in blocks) {
+      if (cluster.isNotEmpty && !e.start.isBefore(clusterEnd)) closeCluster();
       cluster.add(e);
-      if (e.endsAt.isAfter(clusterEnd)) clusterEnd = e.endsAt;
+      if (e.end.isAfter(clusterEnd)) clusterEnd = e.end;
     }
     if (cluster.isNotEmpty) closeCluster();
 
@@ -733,35 +755,58 @@ class _DayColumn extends StatelessWidget {
                   child: Divider(height: 1, color: p.divider.withValues(alpha: 0.6)),
                 ),
               Positioned(top: 0, bottom: 0, left: 0, child: VerticalDivider(width: 1, color: p.divider)),
-              for (final e in events)
+              for (final e in blocks)
                 () {
-                  final s = e.startsAt.isBefore(dayStart) ? dayStart : e.startsAt;
-                  final en = e.endsAt.isAfter(dayEnd) ? dayEnd : e.endsAt;
+                  final s = e.start.isBefore(dayStart) ? dayStart : e.start;
+                  final en = e.end.isAfter(dayEnd) ? dayEnd : e.end;
                   final top = s.difference(dayStart).inMinutes / 60 * _hourHeight;
                   final height = (en.difference(s).inMinutes / 60 * _hourHeight).clamp(22.0, _hourHeight * 24);
                   final cols = clusterWidth[e.id] ?? 1;
                   final col = columnOf[e.id] ?? 0;
-                  final color = eventColor(context, e);
+                  final color = e.color;
+                  final label = height > 36 ? '${e.title}\n${Dates.time(e.start)}–${Dates.time(e.end)}' : e.title;
                   return Positioned(
                     top: top + 1,
                     height: height - 2,
                     left: 3 + (w - 6) / cols * col,
                     width: (w - 6) / cols - 2,
                     child: Material(
-                      color: color.withValues(alpha: 0.18),
+                      color: color.withValues(alpha: e.task ? 0.12 : 0.18),
                       borderRadius: BorderRadius.circular(6),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(6),
-                        onTap: () => openEventEditor(context, event: e),
+                        onTap: e.onTap,
                         child: Container(
                           decoration: BoxDecoration(
-                            border: Border(left: BorderSide(color: color, width: 3)),
+                            borderRadius: BorderRadius.circular(6),
+                            border: e.task
+                                ? Border.all(color: color.withValues(alpha: 0.7), width: 1.2)
+                                : Border(left: BorderSide(color: color, width: 3)),
                           ),
                           padding: const EdgeInsets.fromLTRB(6, 3, 4, 2),
-                          child: Text(
-                            height > 36 ? '${e.title}\n${Dates.time(e.startsAt)}–${Dates.time(e.endsAt)}' : e.title,
-                            style: context.text.labelSmall?.copyWith(color: p.text),
-                            overflow: TextOverflow.fade,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (e.task)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 4, top: 1),
+                                  child: Icon(
+                                    e.done ? Icons.check_circle_rounded : Icons.task_alt_rounded,
+                                    size: 12,
+                                    color: color,
+                                  ),
+                                ),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  style: context.text.labelSmall?.copyWith(
+                                    color: p.text,
+                                    decoration: e.done ? TextDecoration.lineThrough : null,
+                                  ),
+                                  overflow: TextOverflow.fade,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -817,7 +862,8 @@ class _DayTimelineState extends State<_DayTimeline> {
     final repo = context.repo;
     final pad = pagePadding(context);
     final allDay = repo.eventsOn(day).where((e) => e.allDay).toList();
-    final tasks = repo.tasks.where((t) => t.coversDay(day)).toList();
+    // Zadania z godzinami w obrębie dnia są na osi czasu jako bloki
+    final tasks = repo.tasks.where((t) => t.coversDay(day) && !t.hasTimeBlock).toList();
     final initial = DateTime.now().hour >= 2 && Dates.isToday(day) ? (DateTime.now().hour - 1) * _hourHeight : _hourHeight * 7;
     return ContentWidth(
       max: 900,
@@ -891,4 +937,26 @@ class _SearchResults extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Element na osi godzin: wydarzenie albo zadanie od–do.
+class _Block {
+  const _Block({
+    required this.id,
+    required this.start,
+    required this.end,
+    required this.title,
+    required this.color,
+    required this.onTap,
+    this.task = false,
+    this.done = false,
+  });
+  final String id;
+  final DateTime start;
+  final DateTime end;
+  final String title;
+  final Color color;
+  final VoidCallback onTap;
+  final bool task;
+  final bool done;
 }

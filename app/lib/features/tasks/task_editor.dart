@@ -39,6 +39,7 @@ class _TaskEditorState extends State<TaskEditor> {
   String? _assigneeId;
   Set<String> _tagIds = {};
   int? _reminderMinutes; // minuty przed terminem
+  String? _recurrence;
   bool _dirty = false;
 
   bool get _isNew => widget.task == null;
@@ -52,6 +53,7 @@ class _TaskEditorState extends State<TaskEditor> {
     _status = t?.status ?? widget.initialStatus ?? TaskStatus.todo;
     _priority = t?.priority ?? Priority.medium;
     _start = t?.startAt;
+    _recurrence = t?.recurrence;
     _due = t?.dueAt ?? widget.initialDue;
     _projectId = t?.projectId ?? widget.initialProjectId;
     _categoryId = t?.categoryId;
@@ -99,6 +101,7 @@ class _TaskEditorState extends State<TaskEditor> {
           description: desc,
           startAt: _start,
           dueAt: _due,
+          recurrence: _due == null ? null : _recurrence,
           priority: _priority,
           status: _status,
           projectId: _projectId,
@@ -118,6 +121,7 @@ class _TaskEditorState extends State<TaskEditor> {
             priority: _priority,
             startAt: _start,
             dueAt: _due,
+            recurrence: _due == null ? null : _recurrence,
             projectId: _projectId,
             categoryId: _categoryId,
             assigneeId: _assigneeId,
@@ -287,6 +291,35 @@ class _TaskEditorState extends State<TaskEditor> {
                           if (v != null) _touch(() => _reminderMinutes = v < 0 ? null : v);
                         },
                 ),
+                const SizedBox(height: 12),
+                PickerField(
+                  label: 'Powtarzaj',
+                  icon: Icons.repeat_rounded,
+                  value: _recurrence == null ? 'Nie powtarzaj' : recurrenceOptions[_recurrence],
+                  onTap: readOnly
+                      ? () {}
+                      : () async {
+                          final v = await pickOne<String>(
+                            context,
+                            title: 'Powtarzaj zadanie',
+                            selected: _recurrence ?? '',
+                            options: [
+                              const PickOption('', 'Nie powtarzaj', leading: Icon(Icons.block_rounded)),
+                              for (final e in recurrenceOptions.entries)
+                                PickOption(e.key, e.value, leading: const Icon(Icons.repeat_rounded)),
+                            ],
+                          );
+                          if (v != null) _touch(() => _recurrence = v.isEmpty ? null : v);
+                        },
+                ),
+                if (_recurrence != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 4),
+                    child: Text(
+                      'Po oznaczeniu jako zrobione SYNX sam utworzy kolejne zadanie z nowym terminem.',
+                      style: context.text.bodySmall?.copyWith(color: context.synx.textMuted),
+                    ),
+                  ),
               ],
               const SizedBox(height: 12),
               PickerField(
@@ -374,6 +407,8 @@ class _TaskEditorState extends State<TaskEditor> {
       for (final e in events) EventTile(event: e, showDate: true),
       const SizedBox(height: 20),
       TaskTimeRow(task: t),
+      const SizedBox(height: 24),
+      TaskChecklist(task: t),
       const SizedBox(height: 24),
       TaskAttachments(task: t),
       const SizedBox(height: 24),

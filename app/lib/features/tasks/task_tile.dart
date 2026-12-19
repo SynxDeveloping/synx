@@ -24,6 +24,8 @@ class TaskTile extends StatelessWidget {
     final tags = repo.tagsForTask(task.id);
     final category = repo.category(task.categoryId);
     final assignee = task.assigneeId == null ? null : repo.memberName(task.assigneeId);
+    final checklist = repo.checklistFor(task.id);
+    final checklistDone = checklist.where((c) => c.done).length;
 
     final meta = <Widget>[
       if (task.startAt != null && task.dueAt != null && !Dates.sameDay(task.startAt!, task.dueAt!))
@@ -32,6 +34,20 @@ class TaskTile extends StatelessWidget {
           style: context.text.labelSmall?.copyWith(color: context.synx.textMuted),
         ),
       if (task.dueAt != null) DueLabel(task.dueAt!, done: task.isDone),
+      if (task.recurrence != null)
+        Tooltip(
+          message: recurrenceOptions[task.recurrence] ?? 'Powtarzane',
+          child: Icon(Icons.repeat_rounded, size: 14, color: p.textMuted),
+        ),
+      if (checklist.isNotEmpty)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.checklist_rounded, size: 14, color: checklistDone == checklist.length ? p.gold : p.textMuted),
+            const SizedBox(width: 3),
+            Text('$checklistDone/${checklist.length}', style: context.text.labelSmall?.copyWith(color: p.textMuted)),
+          ],
+        ),
       if (task.priority.weight >= Priority.high.weight && !task.isDone) PriorityPill(task.priority),
       if (task.status == TaskStatus.inProgress)
         const Pill(label: 'W trakcie', color: SynxColors.info, icon: Icons.timelapse_rounded),

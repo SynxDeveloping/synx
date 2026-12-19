@@ -382,3 +382,143 @@ class _TaskCommentsState extends State<TaskComments> {
     );
   }
 }
+
+// ---------------------------------------------------------------------
+// Lista kontrolna w zadaniu
+// ---------------------------------------------------------------------
+
+class TaskChecklist extends StatefulWidget {
+  const TaskChecklist({super.key, required this.task});
+  final Task task;
+
+  @override
+  State<TaskChecklist> createState() => _TaskChecklistState();
+}
+
+class _TaskChecklistState extends State<TaskChecklist> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final repo = context.repoRead;
+    if (_text.text.trim().isEmpty) return;
+    if (guardedSync(context, () => repo.addChecklistItem(widget.task.id, _text.text))) {
+      _text.clear();
+      _focus.requestFocus();
+    }
+  }
+
+  Future<void> _rename(ChecklistItem c) async {
+    final repo = context.repoRead;
+    final ctrl = TextEditingController(text: c.title);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Zmień punkt'),
+        content: TextField(controller: ctrl, autofocus: true, maxLength: 300),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, '\u0000delete'),
+            child: const Text('Usuń', style: TextStyle(color: SynxColors.danger)),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Anuluj')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Zapisz')),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    if (v == '\u0000delete') {
+      guardedSync(context, () => repo.deleteChecklistItem(c));
+    } else {
+      guardedSync(context, () => repo.renameChecklistItem(c, v));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = context.repo;
+    final p = context.synx;
+    final items = repo.checklistFor(widget.task.id);
+    final done = items.where((c) => c.done).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Lista kontrolna', style: context.text.titleSmall),
+            if (items.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text('$done/${items.length}', style: context.text.labelMedium?.copyWith(color: p.gold)),
+            ],
+          ],
+        ),
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: done / items.length,
+              minHeight: 4,
+              color: p.gold,
+              backgroundColor: p.textMuted.withValues(alpha: 0.15),
+            ),
+          ),
+        ],
+        const SizedBox(height: 4),
+        for (final c in items)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: c.done,
+            onChanged: repo.canWrite ? (_) => guardedSync(context, () => repo.toggleChecklistItem(c)) : null,
+            title: Text(
+              c.title,
+              style: context.text.bodyMedium?.copyWith(
+                decoration: c.done ? TextDecoration.lineThrough : null,
+                color: c.done ? p.textMuted : null,
+              ),
+            ),
+            subtitle: c.done && c.doneBy != null && c.doneBy != repo.userId
+                ? Text('Odhaczył(a): ${repo.memberName(c.doneBy)}', style: context.text.labelSmall?.copyWith(color: p.textMuted))
+                : null,
+            secondary: repo.canWrite
+                ? IconButton(
+                    tooltip: 'Zmień lub usuń',
+                    icon: const Icon(Icons.more_horiz_rounded, size: 18),
+                    onPressed: () => _rename(c),
+                  )
+                : null,
+          ),
+        if (repo.canWrite)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  maxLength: 300,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Dodaj punkt, np. „Zamówić materiał”',
+                    counterText: '',
+                    prefixIcon: Icon(Icons.add_task_rounded),
+                  ),
+                  onSubmitted: (_) => _add(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(tooltip: 'Dodaj', onPressed: _add, icon: const Icon(Icons.add_rounded)),
+            ],
+          ),
+      ],
+    );
+  }
+}

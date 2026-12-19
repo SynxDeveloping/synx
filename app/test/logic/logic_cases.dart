@@ -125,6 +125,23 @@ void runLogicCases(TestFn test, EqFn eq) {
     eq(formatClock(const Duration(hours: 1, minutes: 5, seconds: 9)), '01:05:09');
   });
 
+  test('Zadanie: blok godzinowy i powtarzanie w JSON', () async {
+    final block = Task(
+      id: 'a',
+      workspaceId: 'w',
+      title: 'Montaż',
+      startAt: DateTime(2026, 1, 12, 8),
+      dueAt: DateTime(2026, 1, 12, 16),
+      recurrence: 'weekdays',
+    );
+    eq(block.hasTimeBlock, true);
+    eq(Task.fromJson(block.toJson()).recurrence, 'weekdays');
+    eq(Task(id: 'b', workspaceId: 'w', title: 'x', startAt: DateTime(2026, 1, 12, 8), dueAt: DateTime(2026, 1, 13, 8)).hasTimeBlock, false);
+    eq(Task(id: 'c', workspaceId: 'w', title: 'x', dueAt: DateTime(2026, 1, 12, 8)).hasTimeBlock, false);
+    eq(const Task(id: 'd', workspaceId: 'w', title: 'x').toJson().containsKey('recurrence'), false);
+    eq(block.copyWith(status: TaskStatus.done).recurrence, 'weekdays');
+  });
+
   test('Project: daty bez godziny i nieznane wartości', () async {
     final p = Project.fromJson({
       'id': 'p1',

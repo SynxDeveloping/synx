@@ -380,6 +380,7 @@ class Task {
     this.assigneeId,
     this.startAt,
     this.dueAt,
+    this.recurrence,
     this.completedAt,
     this.position = 0,
     this.createdBy,
@@ -403,6 +404,9 @@ class Task {
 
   /// Termin („do”).
   final DateTime? dueAt;
+
+  /// Powtarzanie: daily / weekdays / weekly / biweekly / monthly (null = jednorazowe).
+  final String? recurrence;
   final DateTime? completedAt;
   final double position;
   final String? createdBy;
@@ -414,6 +418,13 @@ class Task {
   bool get isDeleted => deletedAt != null;
 
   bool isOverdue(DateTime now) => !isDone && dueAt != null && dueAt!.isBefore(now);
+
+  /// Zadanie z godzinami „od–do” w jednym dniu — rysowane w kalendarzu jako blok.
+  bool get hasTimeBlock {
+    final s = startAt, d = dueAt;
+    if (s == null || d == null || !d.isAfter(s)) return false;
+    return s.year == d.year && s.month == d.month && s.day == d.day;
+  }
 
   /// Czy zadanie (od–do) obejmuje ten dzień. Bez „od” — tylko dzień terminu.
   bool coversDay(DateTime day) {
@@ -438,6 +449,7 @@ class Task {
     assigneeId: _str(j['assignee_id']),
     startAt: _ts(j['start_at']),
     dueAt: _ts(j['due_at']),
+    recurrence: _str(j['recurrence']),
     completedAt: _ts(j['completed_at']),
     position: _dbl(j['position']),
     createdBy: _str(j['created_by']),
@@ -459,6 +471,7 @@ class Task {
     // Wysyłane tylko gdy ustawione — starsza baza bez tej kolumny nadal działa.
     if (startAt != null) 'start_at': _tsOut(startAt),
     'due_at': _tsOut(dueAt),
+    if (recurrence != null) 'recurrence': recurrence,
     'completed_at': _tsOut(completedAt),
     'position': position,
     'created_by': createdBy,
@@ -496,6 +509,7 @@ class Task {
       assigneeId: clearAssignee ? null : (assigneeId ?? this.assigneeId),
       startAt: clearDue ? null : startAt,
       dueAt: clearDue ? null : (dueAt ?? this.dueAt),
+      recurrence: recurrence,
       completedAt: clearCompleted ? null : (completedAt ?? this.completedAt),
       position: position ?? this.position,
       createdBy: createdBy,
@@ -1022,3 +1036,46 @@ String formatClock(Duration d) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
 }
+
+/// Punkt listy kontrolnej w zadaniu.
+class ChecklistItem {
+  const ChecklistItem({
+    required this.id,
+    required this.workspaceId,
+    required this.taskId,
+    required this.title,
+    this.done = false,
+    this.position = 0,
+    this.doneBy,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String workspaceId;
+  final String taskId;
+  final String title;
+  final bool done;
+  final double position;
+  final String? doneBy;
+  final DateTime? deletedAt;
+
+  factory ChecklistItem.fromJson(Json j) => ChecklistItem(
+    id: j['id'] as String,
+    workspaceId: j['workspace_id'] as String,
+    taskId: j['task_id'] as String,
+    title: (j['title'] as String?) ?? '',
+    done: j['done'] == true,
+    position: _dbl(j['position']),
+    doneBy: _str(j['done_by']),
+    deletedAt: _ts(j['deleted_at']),
+  );
+}
+
+/// Opcje powtarzania zadań.
+const recurrenceOptions = <String, String>{
+  'daily': 'Codziennie',
+  'weekdays': 'W dni robocze (pon–pt)',
+  'weekly': 'Co tydzień',
+  'biweekly': 'Co 2 tygodnie',
+  'monthly': 'Co miesiąc',
+};
