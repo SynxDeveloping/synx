@@ -682,17 +682,28 @@ class Repository extends ChangeNotifier {
   // Dokumenty (wymagają internetu)
   // ---------------------------------------------------------------------
 
-  List<DocumentFile> documents({String? projectId}) => _cached('docs:$projectId', () {
+  List<DocumentFile> documents({String? projectId, String? taskId}) => _cached('docs:$projectId:$taskId', () {
     final list =
-        _parse(
-            'documents',
-            DocumentFile.fromJson,
-          ).where((d) => d.workspaceId == workspaceId && !d.isDeleted && (projectId == null || d.projectId == projectId)).toList()
+        _parse('documents', DocumentFile.fromJson)
+            .where(
+              (d) =>
+                  d.workspaceId == workspaceId &&
+                  !d.isDeleted &&
+                  (projectId == null || d.projectId == projectId) &&
+                  (taskId == null || d.taskId == taskId),
+            )
+            .toList()
           ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
     return list;
   });
 
-  Future<void> uploadDocument({required String name, required Uint8List bytes, String? mimeType, String? projectId}) async {
+  Future<void> uploadDocument({
+    required String name,
+    required Uint8List bytes,
+    String? mimeType,
+    String? projectId,
+    String? taskId,
+  }) async {
     _requireWrite();
     if (bytes.length > 100 * 1024 * 1024) throw const SynxException('Plik jest za duży (maksymalnie 100 MB).');
     final id = newId();
@@ -704,6 +715,7 @@ class Repository extends ChangeNotifier {
         'id': id,
         'workspace_id': workspaceId,
         'project_id': projectId,
+        'task_id': ?taskId,
         'name': name,
         'storage_path': path,
         'mime_type': mimeType,
@@ -720,6 +732,48 @@ class Repository extends ChangeNotifier {
     } catch (_) {
       throw const SynxException('Dodawanie dokumentów wymaga połączenia z internetem.');
     }
+  }
+
+  final Map<String, (String, DateTime)> _signed = {};
+
+  /// Podpisany (tymczasowy) adres pliku — do miniatur zdjęć.
+  Future<String> fileUrl(DocumentFile d) async {
+    final hit = _signed[d.storagePath];
+    if (hit != null && hit.$2.isAfter(DateTime.now())) return hit.$1;
+    final url = await client.storage.from('documents').createSignedUrl(d.storagePath, 3600);
+    _signed[d.storagePath] = (url, DateTime.now().add(const Duration(minutes: 50)));
+    return url;
+  }
+
+  // ---------------------------------------------------------------------
+  // Komentarze w zadaniach
+  // ---------------------------------------------------------------------
+
+  List<TaskComment> commentsFor(String taskId) => _cached('comments:$taskId', () {
+    return _parse('task_comments', TaskComment.fromJson).where((c) => c.taskId == taskId && !c.isDeleted).toList()
+      ..sort((a, b) => (a.createdAt ?? DateTime(2000)).compareTo(b.createdAt ?? DateTime(2000)));
+  });
+
+  void addComment(String taskId, String body) {
+    _requireWrite();
+    final text = body.trim();
+    if (text.isEmpty) return;
+    if (text.length > 4000) throw const SynxException('Komentarz jest za długi (maksymalnie 4000 znaków).');
+    _save('task_comments', {
+      'id': newId(),
+      'workspace_id': workspaceId,
+      'task_id': taskId,
+      'author_id': userId,
+      'body': text,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  bool canDeleteComment(TaskComment c) => c.authorId == userId || canManage;
+
+  void deleteComment(TaskComment c) {
+    if (!canDeleteComment(c)) throw const SynxException('Możesz usunąć tylko swój komentarz.');
+    _patch('task_comments', c.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
   }
 
   Future<void> openDocument(DocumentFile d) async {

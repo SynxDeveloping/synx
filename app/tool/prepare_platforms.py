@@ -130,6 +130,9 @@ def info_plist(s):
     s = plist_set(s, 'CFBundleName', '<string>SYNX</string>')
     # Aplikacja używa tylko standardowego szyfrowania HTTPS — upraszcza TestFlight
     s = plist_set(s, 'ITSAppUsesNonExemptEncryption', '<false/>')
+    # Zdjęcia w zadaniach
+    s = plist_set(s, 'NSCameraUsageDescription', '<string>SYNX używa aparatu, aby dodać zdjęcie do zadania.</string>')
+    s = plist_set(s, 'NSPhotoLibraryUsageDescription', '<string>SYNX potrzebuje dostępu do zdjęć, aby dodać je do zadania.</string>')
     return s
 
 

@@ -1,7 +1,7 @@
 name: synx
 description: SYNX — system do zarządzania firmą.
 publish_to: none
-version: 1.5.0+6
+version: 1.6.0+7
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -23,6 +23,8 @@ dependencies:
   # Dokumenty: wybór pliku i otwieranie
   file_selector: ^1.0.3
   url_launcher: ^6.3.1
+  # Zdjęcia w zadaniach: aparat i galeria (Android, iPhone, przeglądarka, Windows)
+  image_picker: ^1.1.2
   # Wersja w przeglądarce: zapis danych w pamięci przeglądarki
   web: ">=1.0.0 <3.0.0"
 

@@ -9,6 +9,7 @@ import '../../core/utils/dates.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/pickers.dart';
 import '../calendar/event_tile.dart';
+import 'task_activity.dart';
 import '../navigation.dart';
 
 /// Tworzenie i edycja zadania (także podgląd szczegółów).
@@ -370,6 +371,10 @@ class _TaskEditorState extends State<TaskEditor> {
           style: context.text.bodySmall?.copyWith(color: p.textMuted),
         ),
       for (final e in events) EventTile(event: e, showDate: true),
+      const SizedBox(height: 24),
+      TaskAttachments(task: t),
+      const SizedBox(height: 24),
+      TaskComments(task: t),
       const SizedBox(height: 20),
       Text(
         [

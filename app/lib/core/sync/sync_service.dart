@@ -50,8 +50,13 @@ class SyncService extends ChangeNotifier {
     'events': 'updated_at',
     'notes': 'updated_at',
     'documents': 'updated_at',
+    'task_comments': 'updated_at',
     'activity_log': 'created_at',
   };
+
+  /// Tabele dodane w nowszych wersjach bazy — jeśli baza jeszcze ich nie ma,
+  /// synchronizacja pomija je zamiast zatrzymywać się z błędem.
+  static const optionalTables = {'task_comments'};
 
   /// Tabele, w których zmiana z aplikacji to aktualizacja (bez prawa INSERT).
   static const updateOnlyTables = {'notifications', 'profiles', 'workspaces', 'workspace_members'};
@@ -210,7 +215,12 @@ class SyncService extends ChangeNotifier {
         final since = cursor == null
             ? null
             : DateTime.parse(cursor).toUtc().subtract(const Duration(minutes: 2)).toIso8601String();
-        rows.addAll(await _fetchAll(t, since: since, column: col));
+        try {
+          rows.addAll(await _fetchAll(t, since: since, column: col));
+        } on PostgrestException {
+          if (optionalTables.contains(t)) continue;
+          rethrow;
+        }
       }
       if (rows.isEmpty) continue;
       store.putAll(t, rows);

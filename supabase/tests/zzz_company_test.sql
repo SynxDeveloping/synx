@@ -209,3 +209,53 @@ do $$ begin
 end $$;
 reset role;
 \echo 'TESTY IMION I STANOWISK ZALICZONE'
+
+-- Komentarze i zdjęcia w zadaniach (migracja 10)
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main); tid uuid;
+begin
+  insert into public.tasks (workspace_id, title, assignee_id)
+  values (ws, 'Montaż bramy', '00000000-0000-0000-0000-0000000000d1') returning id into tid;
+  perform set_config('synx.tid', tid::text, false);
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main); tid uuid := current_setting('synx.tid')::uuid;
+begin
+  insert into public.task_comments (workspace_id, task_id, body) values (ws, tid, 'Brama zamontowana, zdjęcie w załączniku');
+  insert into public.documents (workspace_id, task_id, name, storage_path, mime_type, size_bytes)
+  values (ws, tid, 'brama.jpg', ws || '/' || gen_random_uuid() || '/brama.jpg', 'image/jpeg', 1000);
+  begin
+    insert into public.task_comments (workspace_id, task_id, author_id, body)
+    values (ws, tid, '00000000-0000-0000-0000-00000000000a', 'podszywam się');
+    raise exception 'FAIL: komentarz w cudzym imieniu';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from public.notifications
+           where user_id = '00000000-0000-0000-0000-00000000000a' and type = 'task.comment') = 2,
+         'autor zadania dostaje 2 powiadomienia (komentarz + zdjęcie)';
+  assert not exists (select 1 from public.notifications
+           where user_id = '00000000-0000-0000-0000-0000000000d1' and type = 'task.comment'), 'autor komentarza bez powiadomienia';
+end $$;
+-- Alan nie edytuje cudzego tekstu, ale może usunąć komentarz
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  begin
+    update public.task_comments set body = 'zmienione' where task_id = current_setting('synx.tid')::uuid;
+    raise exception 'FAIL: edycja cudzego komentarza';
+  exception when insufficient_privilege then null;
+  end;
+  update public.task_comments set deleted_at = now() where task_id = current_setting('synx.tid')::uuid;
+  assert (select count(*) from public.task_comments where deleted_at is not null) = 1;
+  raise notice 'OK: komentarze, zdjęcia i powiadomienia w zadaniach';
+end $$;
+reset role;
+\echo 'TESTY KOMENTARZY ZALICZONE'

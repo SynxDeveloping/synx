@@ -851,6 +851,7 @@ class DocumentFile {
     required this.name,
     required this.storagePath,
     this.projectId,
+    this.taskId,
     this.mimeType,
     this.sizeBytes,
     this.uploadedBy,
@@ -863,6 +864,7 @@ class DocumentFile {
   final String name;
   final String storagePath;
   final String? projectId;
+  final String? taskId;
   final String? mimeType;
   final int? sizeBytes;
   final String? uploadedBy;
@@ -870,6 +872,8 @@ class DocumentFile {
   final DateTime? deletedAt;
 
   bool get isDeleted => deletedAt != null;
+  bool get isImage =>
+      (mimeType?.startsWith('image/') ?? false) || RegExp(r'\.(png|jpe?g|gif|webp|heic)$', caseSensitive: false).hasMatch(name);
 
   factory DocumentFile.fromJson(Json j) => DocumentFile(
     id: j['id'] as String,
@@ -877,6 +881,7 @@ class DocumentFile {
     name: (j['name'] as String?) ?? '',
     storagePath: (j['storage_path'] as String?) ?? '',
     projectId: _str(j['project_id']),
+    taskId: _str(j['task_id']),
     mimeType: _str(j['mime_type']),
     sizeBytes: j['size_bytes'] == null ? null : _int(j['size_bytes']),
     uploadedBy: _str(j['uploaded_by']),
@@ -916,4 +921,37 @@ class Device {
 abstract final class DbFormat {
   static String? timestamp(DateTime? d) => _tsOut(d);
   static String? date(DateTime? d) => _dateOut(d);
+}
+
+/// Komentarz pod zadaniem.
+class TaskComment {
+  const TaskComment({
+    required this.id,
+    required this.workspaceId,
+    required this.taskId,
+    required this.body,
+    this.authorId,
+    this.createdAt,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String workspaceId;
+  final String taskId;
+  final String body;
+  final String? authorId;
+  final DateTime? createdAt;
+  final DateTime? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
+
+  factory TaskComment.fromJson(Json j) => TaskComment(
+    id: j['id'] as String,
+    workspaceId: j['workspace_id'] as String,
+    taskId: j['task_id'] as String,
+    body: (j['body'] as String?) ?? '',
+    authorId: _str(j['author_id']),
+    createdAt: _ts(j['created_at']),
+    deletedAt: _ts(j['deleted_at']),
+  );
 }
