@@ -143,9 +143,11 @@ class Member {
 }
 
 class Profile {
-  const Profile({required this.id, this.fullName, this.jobTitle, this.avatarUrl});
+  const Profile({required this.id, this.fullName, this.givenName, this.familyName, this.jobTitle, this.avatarUrl});
   final String id;
   final String? fullName;
+  final String? givenName;
+  final String? familyName;
   final String? jobTitle;
   final String? avatarUrl;
 
@@ -155,6 +157,8 @@ class Profile {
   factory Profile.fromJson(Json j) => Profile(
     id: j['id'] as String,
     fullName: _str(j['full_name']),
+    givenName: _str(j['first_name']),
+    familyName: _str(j['last_name']),
     jobTitle: _str(j['job_title']),
     avatarUrl: _str(j['avatar_url']),
   );

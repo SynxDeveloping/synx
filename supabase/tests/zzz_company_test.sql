@@ -36,8 +36,8 @@ do $$ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    update public.profiles set full_name = 'Szef' where id = auth.uid();
-    raise exception 'FAIL: sam zmienił imię';
+    update public.profiles set job_title = 'Szef' where id = auth.uid();
+    raise exception 'FAIL: sam nadał sobie stanowisko';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -177,3 +177,35 @@ do $$ begin
 end $$;
 reset role;
 \echo 'TESTY WŁAŚCICIELA ZALICZONE'
+
+-- Imię i nazwisko z rejestracji, stanowisko od właściciela (migracja 9)
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000d1', 'ola.nowak@synx.test', '{"first_name":"Ola","last_name":"Nowak"}');
+do $$ begin
+  assert (select full_name from public.profiles where id = '00000000-0000-0000-0000-0000000000d1') = 'Ola Nowak';
+  assert (select display_name from public.workspace_members where user_id = '00000000-0000-0000-0000-0000000000d1') = 'Ola Nowak';
+  assert exists (select 1 from public.notifications where type = 'team.pending' and body like 'Ola Nowak%');
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+do $$ begin
+  update public.profiles set first_name = 'Aleksandra', full_name = 'Aleksandra Nowak' where id = auth.uid();
+  begin
+    update public.profiles set job_title = 'Prezes' where id = auth.uid();
+    raise exception 'FAIL: sama nadała stanowisko';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  perform public.set_member_details((select id from public.workspace_members where user_id = '00000000-0000-0000-0000-0000000000d1'),
+                                    null, null, 'Księgowa', 'member');
+  assert (select full_name || '|' || job_title from public.profiles where id = '00000000-0000-0000-0000-0000000000d1') = 'Aleksandra Nowak|Księgowa';
+  assert (select approved and job_title = 'Księgowa' and display_name = 'Aleksandra Nowak'
+            from public.workspace_members where user_id = '00000000-0000-0000-0000-0000000000d1');
+  raise notice 'OK: imię i nazwisko wpisuje pracownik, stanowisko nadaje właściciel';
+end $$;
+reset role;
+\echo 'TESTY IMION I STANOWISK ZALICZONE'

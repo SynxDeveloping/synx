@@ -752,8 +752,14 @@ class Repository extends ChangeNotifier {
   // Profil, ustawienia, firma, zespół
   // ---------------------------------------------------------------------
 
-  void updateProfile({required String fullName, String? jobTitle}) {
-    _patch('profiles', userId, {'full_name': fullName.trim(), 'job_title': jobTitle?.trim()});
+  /// Imię i nazwisko zmienia każdy sam (stanowisko nadaje właściciel).
+  void updateMyName({required String firstName, required String lastName}) {
+    final f = firstName.trim(), l = lastName.trim();
+    _patch('profiles', userId, {'first_name': f, 'last_name': l, 'full_name': '$f $l'});
+    // Nazwa na liście zespołu odświeża się po synchronizacji (trigger w bazie)
+    for (final m in store.rows('workspace_members').where((m) => m['user_id'] == userId).toList()) {
+      store.put('workspace_members', {...m, 'display_name': '$f $l'});
+    }
   }
 
   void updateSettings({String? theme, String? locale, int? weekStartsOn, Map<String, bool>? prefs, String? activeWorkspaceId}) {
@@ -798,22 +804,16 @@ class Repository extends ChangeNotifier {
     }
   }
 
-  /// Zatwierdza osobę / zmienia jej imię, nazwisko, stanowisko i rolę.
-  Future<void> setMemberDetails(
-    Member m, {
-    required String firstName,
-    required String lastName,
-    String? jobTitle,
-    WorkspaceRole? role,
-  }) async {
+  /// Zatwierdza osobę / zmienia jej stanowisko i rolę.
+  Future<void> setMemberDetails(Member m, {String? jobTitle, WorkspaceRole? role}) async {
     _requireManage();
     try {
       await client.rpc(
         'set_member_details',
         params: {
           'p_member': m.id,
-          'p_first': firstName.trim(),
-          'p_last': lastName.trim(),
+          'p_first': null,
+          'p_last': null,
           'p_job': jobTitle?.trim() ?? '',
           'p_role': m.role == WorkspaceRole.owner ? null : role?.db,
         },
