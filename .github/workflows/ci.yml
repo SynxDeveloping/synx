@@ -209,9 +209,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Tylko pliki do pobrania (bez wersji przeglądarkowej)
       - uses: actions/download-artifact@v4
-        with: { path: dist, merge-multiple: true }
-      - run: ls -la dist && (cd dist && sha256sum * > SHA256SUMS.txt)
+        with: { name: SYNX-Android, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: SYNX-Windows, path: dist }
+      - run: ls -la dist && (cd dist && sha256sum SYNX.apk SYNX.aab SYNX-Setup.exe > SHA256SUMS.txt)
       - uses: softprops/action-gh-release@v2
         with:
           name: SYNX ${{ github.ref_name }}
