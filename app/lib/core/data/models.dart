@@ -1079,3 +1079,83 @@ const recurrenceOptions = <String, String>{
   'biweekly': 'Co 2 tygodnie',
   'monthly': 'Co miesiąc',
 };
+
+/// Wpis finansowy: przychód albo wydatek.
+class FinanceEntry {
+  const FinanceEntry({
+    required this.id,
+    required this.workspaceId,
+    required this.income,
+    required this.amount,
+    required this.date,
+    required this.title,
+    this.category,
+    this.projectId,
+    this.counterparty,
+    this.paid = true,
+    this.dueOn,
+    this.note,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String workspaceId;
+  final bool income;
+  final double amount;
+  final DateTime date;
+  final String title;
+  final String? category;
+  final String? projectId;
+  final String? counterparty;
+  final bool paid;
+  final DateTime? dueOn;
+  final String? note;
+  final DateTime? deletedAt;
+
+  /// Kwota ze znakiem: przychód +, wydatek −.
+  double get signed => income ? amount : -amount;
+  bool isOverdue(DateTime now) => !paid && dueOn != null && dueOn!.isBefore(DateTime(now.year, now.month, now.day));
+
+  factory FinanceEntry.fromJson(Json j) => FinanceEntry(
+    id: j['id'] as String,
+    workspaceId: j['workspace_id'] as String,
+    income: j['kind'] == 'income',
+    amount: _dbl(j['amount']),
+    date: _date(j['occurred_on']) ?? DateTime.now(),
+    title: (j['title'] as String?) ?? '',
+    category: _str(j['category']),
+    projectId: _str(j['project_id']),
+    counterparty: _str(j['counterparty']),
+    paid: j['paid'] != false,
+    dueOn: _date(j['due_on']),
+    note: _str(j['note']),
+    deletedAt: _ts(j['deleted_at']),
+  );
+}
+
+String _thousands(String digits) {
+  final out = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write('\u00a0');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
+/// „12 500,50 zł”, „-3 200,00 zł”.
+String formatMoney(double v, {bool sign = false}) {
+  final neg = v < 0;
+  final cents = (v.abs() * 100).round();
+  final s = '${_thousands((cents ~/ 100).toString())},${(cents % 100).toString().padLeft(2, '0')} zł';
+  if (neg) return '−$s';
+  return sign && v > 0 ? '+$s' : s;
+}
+
+/// „1 234,5” / „1234.50” → 1234.5 (null gdy niepoprawne).
+double? parseMoney(String text) {
+  final t = text.replaceAll(RegExp(r'[\s\u00a0zł]'), '').replaceAll(',', '.');
+  if (t.isEmpty || '.'.allMatches(t).length > 1) return null;
+  final v = double.tryParse(t);
+  if (v == null || v <= 0 || v >= 1e9) return null;
+  return (v * 100).round() / 100;
+}

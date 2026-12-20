@@ -142,6 +142,30 @@ void runLogicCases(TestFn test, EqFn eq) {
     eq(block.copyWith(status: TaskStatus.done).recurrence, 'weekdays');
   });
 
+  test('Finanse: kwoty, format, data', () async {
+    eq(parseMoney('1 250,50'), 1250.5);
+    eq(parseMoney('1250.5 zł'), 1250.5);
+    eq(parseMoney('0'), null);
+    eq(parseMoney('-5'), null);
+    eq(parseMoney('1,2,3'), null);
+    eq(formatMoney(12500.5), '12\u00a0500,50 zł');
+    eq(formatMoney(-3200, sign: true), '−3\u00a0200,00 zł');
+    eq(formatMoney(99.999), '100,00 zł');
+    final e = FinanceEntry.fromJson({
+      'id': 'a',
+      'workspace_id': 'w',
+      'kind': 'expense',
+      'amount': '3200.00',
+      'occurred_on': '2026-01-12',
+      'title': 'Materiały',
+      'paid': false,
+      'due_on': '2026-01-10',
+    });
+    eq(e.signed, -3200.0);
+    eq(e.date, DateTime(2026, 1, 12));
+    eq(e.isOverdue(DateTime(2026, 1, 12)), true);
+  });
+
   test('Project: daty bez godziny i nieznane wartości', () async {
     final p = Project.fromJson({
       'id': 'p1',

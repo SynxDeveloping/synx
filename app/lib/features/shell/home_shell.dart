@@ -14,6 +14,7 @@ import '../../shared/widgets/synx_logo.dart';
 import '../calendar/calendar_page.dart';
 import '../dashboard/dashboard_page.dart';
 import '../navigation.dart';
+import '../finance/finance_page.dart';
 import '../notes/notes_page.dart';
 import '../notifications/notifications_page.dart';
 import '../projects/projects_page.dart';
@@ -24,13 +25,24 @@ import '../tasks/tasks_page.dart';
 /// Moduł widoczny w nawigacji. Nowy moduł (np. CRM) = nowy wpis tutaj
 /// + klucz w tabeli workspace_modules.
 class NavModule {
-  const NavModule(this.key, this.label, this.icon, this.selectedIcon, this.builder, {this.alwaysOn = false});
+  const NavModule(
+    this.key,
+    this.label,
+    this.icon,
+    this.selectedIcon,
+    this.builder, {
+    this.alwaysOn = false,
+    this.managersOnly = false,
+  });
   final String key;
   final String Function() label;
   final IconData icon;
   final IconData selectedIcon;
   final Widget Function() builder;
   final bool alwaysOn;
+
+  /// Tylko właściciel / współwłaściciel / administrator (np. Finanse).
+  final bool managersOnly;
 }
 
 final navModules = <NavModule>[
@@ -52,6 +64,14 @@ final navModules = <NavModule>[
   NavModule('tasks', () => S.t.navTasks, Icons.check_circle_outline_rounded, Icons.check_circle_rounded, () => const TasksPage()),
   NavModule('projects', () => S.t.navProjects, Icons.folder_outlined, Icons.folder_rounded, () => const ProjectsPage()),
   NavModule('notes', () => S.t.navNotes, Icons.sticky_note_2_outlined, Icons.sticky_note_2_rounded, () => const NotesPage()),
+  NavModule(
+    'finance',
+    () => 'Finanse',
+    Icons.account_balance_wallet_outlined,
+    Icons.account_balance_wallet_rounded,
+    () => const FinancePage(),
+    managersOnly: true,
+  ),
   NavModule(
     'notifications',
     () => S.t.navNotifications,
@@ -107,7 +127,8 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
-  List<NavModule> _visible(Set<String> enabled) => navModules.where((m) => m.alwaysOn || enabled.contains(m.key)).toList();
+  List<NavModule> _visible(Set<String> enabled, bool manager) =>
+      navModules.where((m) => (m.alwaysOn || enabled.contains(m.key)) && (!m.managersOnly || manager)).toList();
 
   void _goTo(String key) {
     if (key == _current) return;
@@ -119,7 +140,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final repo = context.repo;
-    final modules = _visible(repo.enabledModules);
+    final modules = _visible(repo.enabledModules, repo.canManage);
     if (!modules.any((m) => m.key == _current)) _current = 'dashboard';
     final wide = isWide(context);
     final current = modules.firstWhere((m) => m.key == _current);

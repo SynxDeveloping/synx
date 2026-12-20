@@ -697,11 +697,11 @@ const _moduleInfo = <String, (String, IconData)>{
   'projects': ('Projekty', Icons.folder_outlined),
   'notes': ('Notatki', Icons.sticky_note_2_outlined),
   'notifications': ('Powiadomienia', Icons.notifications_none_rounded),
+  'finance': ('Finanse (tylko właściciel i administrator)', Icons.account_balance_wallet_outlined),
 };
 
 const _futureModules = <(String, String, IconData)>[
   ('CRM', 'Klienci, kontakty, historia współpracy, sprzedaż', Icons.handshake_outlined),
-  ('Finanse', 'Przychody, wydatki, koszty projektów, podsumowania', Icons.account_balance_wallet_outlined),
   ('Dokumenty', 'Umowy, faktury i pliki firmy w jednym miejscu', Icons.folder_copy_outlined),
   ('Analityka', 'Raporty, wykresy i efektywność', Icons.insights_rounded),
   ('SYNX AI', 'Asystent: podsumowania dnia, planowanie, wyszukiwanie', Icons.auto_awesome_outlined),

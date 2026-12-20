@@ -377,3 +377,36 @@ do $$ begin
   assert public.next_occurrence('2026-01-31 10:00+01', 'monthly') = '2026-02-28 10:00+01', 'miesiąc: koniec lutego';
 end $$;
 \echo 'TESTY LIST I POWTARZANIA ZALICZONE'
+
+-- Finanse (migracja 15): tylko właściciel / administrator
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main);
+begin
+  insert into public.finance_entries (workspace_id, kind, amount, title, category)
+  values (ws, 'income', 12500.50, 'Faktura 1/2026', 'Usługi'),
+         (ws, 'expense', 3200, 'Materiały', 'Materiały');
+  begin
+    insert into public.finance_entries (workspace_id, kind, amount, title) values (ws, 'expense', -5, 'x');
+    raise exception 'FAIL: ujemna kwota';
+  exception when check_violation then null;
+  end;
+  assert (select sum(case kind when 'income' then amount else -amount end) from public.finance_entries) = 9300.50;
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+do $$
+declare ws uuid := (select id from public.workspaces where is_main);
+begin
+  assert (select count(*) from public.finance_entries) = 0, 'pracownik nie widzi finansów';
+  begin
+    insert into public.finance_entries (workspace_id, kind, amount, title) values (ws, 'expense', 10, 'x');
+    raise exception 'FAIL: pracownik dodał wydatek';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'OK: finanse tylko dla właściciela / administratora';
+end $$;
+reset role;
+\echo 'TESTY FINANSÓW ZALICZONE'

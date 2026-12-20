@@ -151,8 +151,11 @@ class Repository extends ChangeNotifier {
 
   Set<String> get enabledModules => _cached('modules', () {
     final list = _parse('workspace_modules', WorkspaceModule.fromJson).where((m) => m.workspaceId == workspaceId).toList();
-    if (list.isEmpty) return {'dashboard', 'calendar', 'tasks', 'projects', 'notes', 'notifications'};
-    return list.where((m) => m.enabled).map((m) => m.key).toSet();
+    if (list.isEmpty) return {'dashboard', 'calendar', 'tasks', 'projects', 'notes', 'notifications', 'finance'};
+    final on = list.where((m) => m.enabled).map((m) => m.key).toSet();
+    // Nowy moduł bez zapisanego ustawienia = włączony
+    if (!list.any((m) => m.key == 'finance')) on.add('finance');
+    return on;
   });
 
   List<WorkspaceModule> get modules => _cached(
@@ -918,6 +921,80 @@ class Repository extends ChangeNotifier {
   void deleteChecklistItem(ChecklistItem c) {
     _requireWrite();
     _patch('task_checklist_items', c.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  // ---------------------------------------------------------------------
+  // Finanse (tylko właściciel / administrator)
+  // ---------------------------------------------------------------------
+
+  List<FinanceEntry> get financeEntries => _cached('finance', () {
+    final ws = workspaceId;
+    return _parse('finance_entries', FinanceEntry.fromJson).where((e) => e.workspaceId == ws && e.deletedAt == null).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+  });
+
+  /// Kategorie użyte wcześniej (podpowiedzi).
+  List<String> financeCategories({required bool income}) {
+    final counts = <String, int>{};
+    for (final e in financeEntries.where((e) => e.income == income && e.category != null)) {
+      counts[e.category!] = (counts[e.category!] ?? 0) + 1;
+    }
+    final list = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return list;
+  }
+
+  void saveFinance({
+    String? id,
+    required bool income,
+    required double amount,
+    required DateTime date,
+    required String title,
+    String? category,
+    String? projectId,
+    String? counterparty,
+    bool paid = true,
+    DateTime? dueOn,
+    String? note,
+  }) {
+    if (!canManage) throw const SynxException('Finansami zarządza właściciel lub administrator.');
+    if (title.trim().isEmpty) throw const SynxException('Wpisz tytuł.');
+    if (amount <= 0) throw const SynxException('Kwota musi być większa od zera.');
+    String? clean(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+    String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${Dates.two(d.month)}-${Dates.two(d.day)}';
+    final fields = {
+      'kind': income ? 'income' : 'expense',
+      'amount': amount,
+      'occurred_on': day(date),
+      'title': title.trim(),
+      'category': clean(category),
+      'project_id': projectId,
+      'counterparty': clean(counterparty),
+      'paid': paid,
+      'due_on': paid || dueOn == null ? null : day(dueOn),
+      'note': clean(note),
+    };
+    if (id != null && store.row('finance_entries', id) != null) {
+      _patch('finance_entries', id, fields);
+    } else {
+      _save('finance_entries', {
+        'id': newId(),
+        'workspace_id': workspaceId,
+        'currency': 'PLN',
+        'created_by': userId,
+        ...fields,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+  }
+
+  void setFinancePaid(FinanceEntry e, bool paid) {
+    if (!canManage) throw const SynxException('Finansami zarządza właściciel lub administrator.');
+    _patch('finance_entries', e.id, {'paid': paid, if (paid) 'due_on': null});
+  }
+
+  void deleteFinance(FinanceEntry e) {
+    if (!canManage) throw const SynxException('Finansami zarządza właściciel lub administrator.');
+    _patch('finance_entries', e.id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
   }
 
   bool canDeleteComment(TaskComment c) => c.authorId == userId || canManage;

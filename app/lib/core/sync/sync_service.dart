@@ -53,12 +53,13 @@ class SyncService extends ChangeNotifier {
     'task_comments': 'updated_at',
     'time_entries': 'updated_at',
     'task_checklist_items': 'updated_at',
+    'finance_entries': 'updated_at',
     'activity_log': 'created_at',
   };
 
   /// Tabele dodane w nowszych wersjach bazy — jeśli baza jeszcze ich nie ma,
   /// synchronizacja pomija je zamiast zatrzymywać się z błędem.
-  static const optionalTables = {'task_comments', 'time_entries', 'task_checklist_items'};
+  static const optionalTables = {'task_comments', 'time_entries', 'task_checklist_items', 'finance_entries'};
 
   /// Tabele, w których zmiana z aplikacji to aktualizacja (bez prawa INSERT).
   static const updateOnlyTables = {'notifications', 'profiles', 'workspaces', 'workspace_members'};
